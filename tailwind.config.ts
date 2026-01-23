@@ -11,6 +11,10 @@ export default {
         sm: ".1875rem", /* 3px */
       },
       colors: {
+        "kid-blue": "#4CC9F0",
+        "kid-green": "#4AD66D",
+        "kid-orange": "#F79824",
+        "kid-yellow": "#FDB833",
         // Flat / base colors (regular buttons)
         background: "hsl(var(--background) / <alpha-value>)",
         foreground: "hsl(var(--foreground) / <alpha-value>)",
@@ -86,6 +90,8 @@ export default {
         sans: ["var(--font-sans)"],
         serif: ["var(--font-serif)"],
         mono: ["var(--font-mono)"],
+        fredoka: ["Fredoka", "sans-serif"],
+        "dm-sans": ["DM Sans", "sans-serif"],
       },
       keyframes: {
         "accordion-down": {

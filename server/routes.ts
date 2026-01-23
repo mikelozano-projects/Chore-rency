@@ -1,16 +1,144 @@
 import type { Express } from "express";
-import { createServer, type Server } from "http";
+import type { Server } from "http";
 import { storage } from "./storage";
+import { api } from "@shared/routes";
+import { z } from "zod";
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
-  // put application routes here
-  // prefix all routes with /api
 
-  // use storage to perform CRUD operations on the storage interface
-  // e.g. storage.insertUser(user) or storage.getUserByUsername(username)
+  // Auth/Users
+  app.post(api.auth.login.path, async (req, res) => {
+    const { username, password } = req.body;
+    const user = await storage.getUserByUsername(username);
+
+    if (!user) {
+      return res.status(401).json({ message: "Invalid user" });
+    }
+
+    if (user.role === 'parent' && user.password !== password) {
+      return res.status(401).json({ message: "Invalid PIN" });
+    }
+
+    res.json(user);
+  });
+
+  app.get(api.auth.users.path, async (req, res) => {
+    const users = await storage.getUsers();
+    res.json(users);
+  });
+
+  // Tasks
+  app.get(api.tasks.list.path, async (req, res) => {
+    const userId = req.query.userId ? Number(req.query.userId) : undefined;
+    const tasks = await storage.getTasks(userId);
+    res.json(tasks);
+  });
+
+  app.patch(api.tasks.updateStatus.path, async (req, res) => {
+    const id = Number(req.params.id);
+    const { status } = req.body;
+    const task = await storage.getTask(id);
+
+    if (!task) {
+      return res.status(404).json({ message: "Task not found" });
+    }
+
+    // Workflow logic
+    // 1. Kid marks as done: 'assigned' -> 'pending_approval'
+    // 2. Parent marks as approved: 'pending_approval' -> 'completed' (AND add points)
+    
+    if (status === 'completed' && task.status === 'pending_approval') {
+      // Parent approving task -> Award points
+      await storage.updateUserPoints(task.assigneeId!, task.points);
+    }
+    
+    const updatedTask = await storage.updateTaskStatus(id, status);
+    res.json(updatedTask);
+  });
+  
+  app.post(api.tasks.reset.path, async (req, res) => {
+    await storage.resetTasks();
+    res.json({ message: "Tasks reset" });
+  });
+
+  // Rewards
+  app.get(api.rewards.list.path, async (req, res) => {
+    const rewards = await storage.getRewards();
+    res.json(rewards);
+  });
+
+  app.post(api.rewards.redeem.path, async (req, res) => {
+    const { userId, rewardId } = req.body;
+    const user = await storage.getUser(userId);
+    const reward = await storage.getReward(rewardId);
+
+    if (!user || !reward) {
+      return res.status(404).json({ message: "User or reward not found" });
+    }
+
+    if (user.points < reward.cost) {
+      return res.status(400).json({ message: "Insufficient points" });
+    }
+
+    // Deduct points immediately per requirements
+    await storage.updateUserPoints(userId, -reward.cost);
+    
+    // Create redemption record
+    const redemption = await storage.createRedemption(userId, rewardId);
+    res.status(201).json(redemption);
+  });
+
+  app.get(api.redemptions.list.path, async (req, res) => {
+    const redemptions = await storage.getRedemptions();
+    res.json(redemptions);
+  });
+
+  app.patch(api.redemptions.fulfill.path, async (req, res) => {
+    const id = Number(req.params.id);
+    const redemption = await storage.fulfillRedemption(id);
+    res.json(redemption);
+  });
+
+  // Seed Data
+  await seedDatabase();
 
   return httpServer;
+}
+
+async function seedDatabase() {
+  const usersList = await storage.getUsers();
+  if (usersList.length === 0) {
+    console.log("Seeding database...");
+    
+    // Create Users
+    const parent = await storage.createUser({ username: "Parent", password: "1234", role: "parent", points: 0, avatar: "👨‍👩‍👦" });
+    const mason = await storage.createUser({ username: "Mason", role: "child", points: 20, avatar: "👦" });
+    const max = await storage.createUser({ username: "Max", role: "child", points: 10, avatar: "👶" });
+
+    // Create Tasks for Mason and Max
+    const commonTasks = [
+      { title: "Make Bed", points: 10, category: "daily" as const },
+      { title: "Brush Teeth", points: 10, category: "daily" as const },
+      { title: "Clear Dinner Plates", points: 10, category: "daily" as const },
+      { title: "Math Homework", points: 20, category: "academic" as const },
+      { title: "20 Mins Reading", points: 20, category: "academic" as const },
+      { title: "Vacuum Living Room", points: 50, category: "bonus" as const },
+    ];
+
+    for (const t of commonTasks) {
+      await storage.createTask({ ...t, assigneeId: mason.id, status: "assigned", description: `${t.title} for Mason` });
+      await storage.createTask({ ...t, assigneeId: max.id, status: "assigned", description: `${t.title} for Max` });
+    }
+
+    // Create Rewards
+    await storage.createReward({ title: "30 Mins Screen Time", cost: 50, tier: "bronze", description: "iPad or TV time" });
+    await storage.createReward({ title: "Choose Weekend Movie", cost: 150, tier: "silver", description: "You pick the movie for family night" });
+    await storage.createReward({ title: "New Small Toy", cost: 500, tier: "gold", description: "A toy from the store under $10" });
+    await storage.createReward({ title: "Dad Date (Ice Cream)", cost: 500, tier: "gold", description: "Trip to get ice cream with Dad" });
+    
+    console.log("Database seeded!");
+  }
 }

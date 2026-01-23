@@ -1,0 +1,125 @@
+import { z } from 'zod';
+import { insertUserSchema, insertTaskSchema, insertRewardSchema, users, tasks, rewards, redemptions } from './schema';
+
+export const errorSchemas = {
+  validation: z.object({
+    message: z.string(),
+    field: z.string().optional(),
+  }),
+  notFound: z.object({
+    message: z.string(),
+  }),
+  unauthorized: z.object({
+    message: z.string(),
+  }),
+};
+
+export const api = {
+  auth: {
+    login: {
+      method: 'POST' as const,
+      path: '/api/login',
+      input: z.object({
+        username: z.string(),
+        password: z.string().optional(),
+      }),
+      responses: {
+        200: z.custom<typeof users.$inferSelect>(), // Returns the user object
+        401: errorSchemas.unauthorized,
+      },
+    },
+    users: {
+      method: 'GET' as const,
+      path: '/api/users', // To verify PIN or just list users for selection
+      responses: {
+        200: z.array(z.custom<typeof users.$inferSelect>()),
+      },
+    }
+  },
+  tasks: {
+    list: {
+      method: 'GET' as const,
+      path: '/api/tasks',
+      input: z.object({
+        userId: z.coerce.number().optional(), // Filter by child
+      }).optional(),
+      responses: {
+        200: z.array(z.custom<typeof tasks.$inferSelect>()),
+      },
+    },
+    updateStatus: {
+      method: 'PATCH' as const,
+      path: '/api/tasks/:id/status',
+      input: z.object({
+        status: z.enum(["pending_approval", "completed", "assigned"]),
+      }),
+      responses: {
+        200: z.custom<typeof tasks.$inferSelect>(),
+        404: errorSchemas.notFound,
+      },
+    },
+    // Admin/Parent might want to reset tasks
+    reset: {
+      method: 'POST' as const,
+      path: '/api/tasks/reset',
+      responses: {
+        200: z.object({ message: z.string() }),
+      }
+    }
+  },
+  rewards: {
+    list: {
+      method: 'GET' as const,
+      path: '/api/rewards',
+      responses: {
+        200: z.array(z.custom<typeof rewards.$inferSelect>()),
+      },
+    },
+    redeem: {
+      method: 'POST' as const,
+      path: '/api/rewards/redeem',
+      input: z.object({
+        userId: z.number(),
+        rewardId: z.number(),
+      }),
+      responses: {
+        201: z.custom<typeof redemptions.$inferSelect>(),
+        400: errorSchemas.validation, // E.g. insufficient points
+      },
+    },
+  },
+  redemptions: {
+    list: {
+      method: 'GET' as const,
+      path: '/api/redemptions',
+      responses: {
+        200: z.array(z.object({
+          id: z.number(),
+          status: z.string(),
+          createdAt: z.string().nullable(),
+          user: z.custom<typeof users.$inferSelect>(),
+          reward: z.custom<typeof rewards.$inferSelect>(),
+        })),
+      },
+    },
+    fulfill: {
+      method: 'PATCH' as const,
+      path: '/api/redemptions/:id/fulfill',
+      responses: {
+        200: z.custom<typeof redemptions.$inferSelect>(),
+      }
+    }
+  }
+};
+
+export function buildUrl(path: string, params?: Record<string, string | number>): string {
+  let url = path;
+  if (params) {
+    Object.entries(params).forEach(([key, value]) => {
+      if (url.includes(`:${key}`)) {
+        url = url.replace(`:${key}`, String(value));
+      }
+    });
+  }
+  return url;
+}
