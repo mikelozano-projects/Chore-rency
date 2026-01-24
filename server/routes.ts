@@ -58,6 +58,64 @@ export async function registerRoutes(
     const updatedTask = await storage.updateTaskStatus(id, status);
     res.json(updatedTask);
   });
+
+  app.post(api.tasks.create.path, async (req, res) => {
+    try {
+      const input = api.tasks.create.input.parse(req.body);
+      const task = await storage.createTask(input);
+      res.status(201).json(task);
+    } catch (err) {
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({
+          message: err.errors[0].message,
+          field: err.errors[0].path.join('.'),
+        });
+      }
+      throw err;
+    }
+  });
+
+  app.put(api.tasks.update.path, async (req, res) => {
+    const id = Number(req.params.id);
+    try {
+      const input = api.tasks.update.input.parse(req.body);
+      // Directly using db here for partial update as storage doesn't have it yet
+      const { db } = await import("./db");
+      const { tasks } = await import("@shared/schema");
+      const { eq } = await import("drizzle-orm");
+      
+      const [updatedTask] = await db.update(tasks)
+        .set(input)
+        .where(eq(tasks.id, id))
+        .returning();
+        
+      if (!updatedTask) {
+        return res.status(404).json({ message: "Task not found" });
+      }
+      res.json(updatedTask);
+    } catch (err) {
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({
+          message: err.errors[0].message,
+          field: err.errors[0].path.join('.'),
+        });
+      }
+      throw err;
+    }
+  });
+
+  app.delete(api.tasks.delete.path, async (req, res) => {
+    const id = Number(req.params.id);
+    const { db } = await import("./db");
+    const { tasks } = await import("@shared/schema");
+    const { eq } = await import("drizzle-orm");
+    
+    const result = await db.delete(tasks).where(eq(tasks.id, id)).returning();
+    if (result.length === 0) {
+      return res.status(404).json({ message: "Task not found" });
+    }
+    res.status(204).end();
+  });
   
   app.post(api.tasks.reset.path, async (req, res) => {
     await storage.resetTasks();
