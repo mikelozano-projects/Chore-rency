@@ -114,6 +114,33 @@ export const api = {
         400: errorSchemas.validation, // E.g. insufficient points
       },
     },
+    create: {
+      method: 'POST' as const,
+      path: '/api/rewards',
+      input: insertRewardSchema,
+      responses: {
+        201: z.custom<typeof rewards.$inferSelect>(),
+        400: errorSchemas.validation,
+      },
+    },
+    update: {
+      method: 'PUT' as const,
+      path: '/api/rewards/:id',
+      input: insertRewardSchema.partial(),
+      responses: {
+        200: z.custom<typeof rewards.$inferSelect>(),
+        400: errorSchemas.validation,
+        404: errorSchemas.notFound,
+      },
+    },
+    delete: {
+      method: 'DELETE' as const,
+      path: '/api/rewards/:id',
+      responses: {
+        204: z.void(),
+        404: errorSchemas.notFound,
+      },
+    },
   },
   redemptions: {
     list: {

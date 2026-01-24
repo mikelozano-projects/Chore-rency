@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { api, type Reward } from "@shared/routes";
+import { api, buildUrl } from "@shared/routes";
+import { type Reward } from "@shared/schema";
 import { useToast } from "@/hooks/use-toast";
 
 export function useRewards() {
@@ -81,6 +82,72 @@ export function useFulfillRedemption() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [api.redemptions.list.path] });
       toast({ title: "Fulfilled", description: "Reward marked as given." });
+    },
+  });
+}
+
+export function useCreateReward() {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  return useMutation({
+    mutationFn: async (reward: any) => {
+      const res = await fetch(api.rewards.create.path, {
+        method: api.rewards.create.method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(reward),
+      });
+      if (!res.ok) throw new Error("Failed to create reward");
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [api.rewards.list.path] });
+      toast({ title: "Success", description: "Reward created successfully" });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    },
+  });
+}
+
+export function useUpdateReward() {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  return useMutation({
+    mutationFn: async ({ id, ...reward }: { id: number } & any) => {
+      const res = await fetch(buildUrl(api.rewards.update.path, { id }), {
+        method: api.rewards.update.method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(reward),
+      });
+      if (!res.ok) throw new Error("Failed to update reward");
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [api.rewards.list.path] });
+      toast({ title: "Success", description: "Reward updated successfully" });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    },
+  });
+}
+
+export function useDeleteReward() {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  return useMutation({
+    mutationFn: async (id: number) => {
+      const res = await fetch(buildUrl(api.rewards.delete.path, { id }), {
+        method: api.rewards.delete.method,
+      });
+      if (!res.ok) throw new Error("Failed to delete reward");
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [api.rewards.list.path] });
+      toast({ title: "Success", description: "Reward deleted successfully" });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
     },
   });
 }

@@ -128,6 +128,63 @@ export async function registerRoutes(
     res.json(rewards);
   });
 
+  app.post(api.rewards.create.path, async (req, res) => {
+    try {
+      const input = api.rewards.create.input.parse(req.body);
+      const reward = await storage.createReward(input);
+      res.status(201).json(reward);
+    } catch (err) {
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({
+          message: err.errors[0].message,
+          field: err.errors[0].path.join('.'),
+        });
+      }
+      throw err;
+    }
+  });
+
+  app.put(api.rewards.update.path, async (req, res) => {
+    const id = Number(req.params.id);
+    try {
+      const input = api.rewards.update.input.parse(req.body);
+      const { db } = await import("./db");
+      const { rewards } = await import("@shared/schema");
+      const { eq } = await import("drizzle-orm");
+      
+      const [updatedReward] = await db.update(rewards)
+        .set(input)
+        .where(eq(rewards.id, id))
+        .returning();
+        
+      if (!updatedReward) {
+        return res.status(404).json({ message: "Reward not found" });
+      }
+      res.json(updatedReward);
+    } catch (err) {
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({
+          message: err.errors[0].message,
+          field: err.errors[0].path.join('.'),
+        });
+      }
+      throw err;
+    }
+  });
+
+  app.delete(api.rewards.delete.path, async (req, res) => {
+    const id = Number(req.params.id);
+    const { db } = await import("./db");
+    const { rewards } = await import("@shared/schema");
+    const { eq } = await import("drizzle-orm");
+    
+    const result = await db.delete(rewards).where(eq(rewards.id, id)).returning();
+    if (result.length === 0) {
+      return res.status(404).json({ message: "Reward not found" });
+    }
+    res.status(204).end();
+  });
+
   app.post(api.rewards.redeem.path, async (req, res) => {
     const { userId, rewardId } = req.body;
     const user = await storage.getUser(userId);

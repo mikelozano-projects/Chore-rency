@@ -1,10 +1,10 @@
 import { PageLayout } from "@/components/PageLayout";
 import { useAuthStore, useUsers } from "@/hooks/use-auth";
 import { useTasks, useUpdateTaskStatus, useResetTasks, useCreateTask, useUpdateTask, useDeleteTask } from "@/hooks/use-tasks";
-import { useRedemptions, useFulfillRedemption } from "@/hooks/use-rewards";
+import { useRedemptions, useFulfillRedemption, useCreateReward, useUpdateReward, useDeleteReward, useRewards } from "@/hooks/use-rewards";
 import { TaskCard } from "@/components/TaskCard";
 import { cn } from "@/lib/utils";
-import { Loader2, CheckCircle2, RotateCcw, AlertCircle, Clock, Plus, Pencil, Trash2 } from "lucide-react";
+import { Loader2, CheckCircle2, RotateCcw, AlertCircle, Clock, Plus, Pencil, Trash2, ShoppingBag } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -40,7 +40,7 @@ import {
 import { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { insertTaskSchema, type Task } from "@shared/schema";
+import { insertTaskSchema, insertRewardSchema, type Task, type Reward } from "@shared/schema";
 import * as z from "zod";
 
 const taskFormSchema = insertTaskSchema.extend({
@@ -48,20 +48,31 @@ const taskFormSchema = insertTaskSchema.extend({
   assigneeId: z.coerce.number(),
 });
 
+const rewardFormSchema = insertRewardSchema.extend({
+  cost: z.coerce.number().min(1),
+});
+
 export default function ParentDashboard() {
   const { data: users } = useUsers();
   const { data: allTasks, isLoading: isLoadingTasks } = useTasks();
   const { mutate: updateTaskStatus, isPending: isUpdatingStatus } = useUpdateTaskStatus();
   const { mutate: resetTasks, isPending: isResetting } = useResetTasks();
-  const { mutate: createTask, isPending: isCreating } = useCreateTask();
-  const { mutate: updateTask, isPending: isUpdating } = useUpdateTask();
-  const { mutate: deleteTask, isPending: isDeleting } = useDeleteTask();
+  const { mutate: createTask, isPending: isCreatingTask } = useCreateTask();
+  const { mutate: updateTask, isPending: isUpdatingTask } = useUpdateTask();
+  const { mutate: deleteTask, isPending: isDeletingTask } = useDeleteTask();
   
+  const { data: rewards, isLoading: isLoadingRewards } = useRewards();
   const { data: redemptions, isLoading: isLoadingRedemptions } = useRedemptions();
   const { mutate: fulfillRedemption, isPending: isFulfilling } = useFulfillRedemption();
+  const { mutate: createReward, isPending: isCreatingReward } = useCreateReward();
+  const { mutate: updateReward, isPending: isUpdatingReward } = useUpdateReward();
+  const { mutate: deleteReward, isPending: isDeletingReward } = useDeleteReward();
 
-  const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [isTaskDialogOpen, setIsTaskDialogOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
+
+  const [isRewardDialogOpen, setIsRewardDialogOpen] = useState(false);
+  const [editingReward, setEditingReward] = useState<Reward | null>(null);
 
   const kids = users?.filter(u => u.role === "child") || [];
   
@@ -80,7 +91,7 @@ export default function ParentDashboard() {
     [redemptions]
   );
 
-  const form = useForm<z.infer<typeof taskFormSchema>>({
+  const taskForm = useForm<z.infer<typeof taskFormSchema>>({
     resolver: zodResolver(taskFormSchema),
     defaultValues: {
       title: "",
@@ -92,28 +103,57 @@ export default function ParentDashboard() {
     },
   });
 
-  const onSubmit = (values: z.infer<typeof taskFormSchema>) => {
+  const rewardForm = useForm<z.infer<typeof rewardFormSchema>>({
+    resolver: zodResolver(rewardFormSchema),
+    defaultValues: {
+      title: "",
+      description: "",
+      cost: 50,
+      tier: "bronze",
+    },
+  });
+
+  const onTaskSubmit = (values: z.infer<typeof taskFormSchema>) => {
     if (editingTask) {
       updateTask({ id: editingTask.id, ...values }, {
         onSuccess: () => {
-          setIsDialogOpen(false);
+          setIsTaskDialogOpen(false);
           setEditingTask(null);
-          form.reset();
+          taskForm.reset();
         }
       });
     } else {
       createTask(values, {
         onSuccess: () => {
-          setIsDialogOpen(false);
-          form.reset();
+          setIsTaskDialogOpen(false);
+          taskForm.reset();
         }
       });
     }
   };
 
-  const handleEdit = (task: Task) => {
+  const onRewardSubmit = (values: z.infer<typeof rewardFormSchema>) => {
+    if (editingReward) {
+      updateReward({ id: editingReward.id, ...values }, {
+        onSuccess: () => {
+          setIsRewardDialogOpen(false);
+          setEditingReward(null);
+          rewardForm.reset();
+        }
+      });
+    } else {
+      createReward(values, {
+        onSuccess: () => {
+          setIsRewardDialogOpen(false);
+          rewardForm.reset();
+        }
+      });
+    }
+  };
+
+  const handleEditTask = (task: Task) => {
     setEditingTask(task);
-    form.reset({
+    taskForm.reset({
       title: task.title,
       description: task.description || "",
       points: task.points,
@@ -121,12 +161,12 @@ export default function ParentDashboard() {
       assigneeId: task.assigneeId || 0,
       status: task.status as any,
     });
-    setIsDialogOpen(true);
+    setIsTaskDialogOpen(true);
   };
 
-  const handleCreate = () => {
+  const handleCreateTask = () => {
     setEditingTask(null);
-    form.reset({
+    taskForm.reset({
       title: "",
       description: "",
       points: 10,
@@ -134,10 +174,32 @@ export default function ParentDashboard() {
       assigneeId: kids[0]?.id || 0,
       status: "assigned",
     });
-    setIsDialogOpen(true);
+    setIsTaskDialogOpen(true);
   };
 
-  if (isLoadingTasks || isLoadingRedemptions) {
+  const handleEditReward = (reward: Reward) => {
+    setEditingReward(reward);
+    rewardForm.reset({
+      title: reward.title,
+      description: reward.description || "",
+      cost: reward.cost,
+      tier: reward.tier,
+    });
+    setIsRewardDialogOpen(true);
+  };
+
+  const handleCreateReward = () => {
+    setEditingReward(null);
+    rewardForm.reset({
+      title: "",
+      description: "",
+      cost: 50,
+      tier: "bronze",
+    });
+    setIsRewardDialogOpen(true);
+  };
+
+  if (isLoadingTasks || isLoadingRedemptions || isLoadingRewards) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
         <Loader2 className="w-10 h-10 animate-spin text-slate-400" />
@@ -155,9 +217,9 @@ export default function ParentDashboard() {
             <p className="text-slate-500">Overview of family tasks and rewards.</p>
           </div>
           <div className="flex gap-2">
-            <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+            <Dialog open={isTaskDialogOpen} onOpenChange={setIsTaskDialogOpen}>
               <DialogTrigger asChild>
-                <Button onClick={handleCreate} className="bg-green-600 hover:bg-green-700">
+                <Button onClick={handleCreateTask} className="bg-green-600 hover:bg-green-700">
                   <Plus className="mr-2 h-4 w-4" />
                   New Task
                 </Button>
@@ -166,10 +228,10 @@ export default function ParentDashboard() {
                 <DialogHeader>
                   <DialogTitle>{editingTask ? "Edit Task" : "Create New Task"}</DialogTitle>
                 </DialogHeader>
-                <Form {...form}>
-                  <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+                <Form {...taskForm}>
+                  <form onSubmit={taskForm.handleSubmit(onTaskSubmit)} className="space-y-4">
                     <FormField
-                      control={form.control}
+                      control={taskForm.control}
                       name="title"
                       render={({ field }) => (
                         <FormItem>
@@ -182,7 +244,7 @@ export default function ParentDashboard() {
                       )}
                     />
                     <FormField
-                      control={form.control}
+                      control={taskForm.control}
                       name="points"
                       render={({ field }) => (
                         <FormItem>
@@ -195,7 +257,7 @@ export default function ParentDashboard() {
                       )}
                     />
                     <FormField
-                      control={form.control}
+                      control={taskForm.control}
                       name="assigneeId"
                       render={({ field }) => (
                         <FormItem>
@@ -217,7 +279,7 @@ export default function ParentDashboard() {
                       )}
                     />
                     <FormField
-                      control={form.control}
+                      control={taskForm.control}
                       name="category"
                       render={({ field }) => (
                         <FormItem>
@@ -239,8 +301,79 @@ export default function ParentDashboard() {
                       )}
                     />
                     <DialogFooter>
-                      <Button type="submit" disabled={isCreating || isUpdating}>
-                        {(isCreating || isUpdating) ? <Loader2 className="animate-spin" /> : (editingTask ? "Update Task" : "Create Task")}
+                      <Button type="submit" disabled={isCreatingTask || isUpdatingTask}>
+                        {(isCreatingTask || isUpdatingTask) ? <Loader2 className="animate-spin" /> : (editingTask ? "Update Task" : "Create Task")}
+                      </Button>
+                    </DialogFooter>
+                  </form>
+                </Form>
+              </DialogContent>
+            </Dialog>
+
+            <Dialog open={isRewardDialogOpen} onOpenChange={setIsRewardDialogOpen}>
+              <DialogTrigger asChild>
+                <Button onClick={handleCreateReward} className="bg-purple-600 hover:bg-purple-700">
+                  <Plus className="mr-2 h-4 w-4" />
+                  New Reward
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="sm:max-w-[425px]">
+                <DialogHeader>
+                  <DialogTitle>{editingReward ? "Edit Reward" : "Create New Reward"}</DialogTitle>
+                </DialogHeader>
+                <Form {...rewardForm}>
+                  <form onSubmit={rewardForm.handleSubmit(onRewardSubmit)} className="space-y-4">
+                    <FormField
+                      control={rewardForm.control}
+                      name="title"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Title</FormLabel>
+                          <FormControl>
+                            <Input placeholder="e.g. 30 Mins Screen Time" {...field} />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={rewardForm.control}
+                      name="cost"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Cost (Points)</FormLabel>
+                          <FormControl>
+                            <Input type="number" {...field} />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={rewardForm.control}
+                      name="tier"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Tier</FormLabel>
+                          <Select onValueChange={field.onChange} defaultValue={field.value}>
+                            <FormControl>
+                              <SelectTrigger>
+                                <SelectValue placeholder="Select tier" />
+                              </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                              <SelectItem value="bronze">Bronze</SelectItem>
+                              <SelectItem value="silver">Silver</SelectItem>
+                              <SelectItem value="gold">Gold</SelectItem>
+                            </SelectContent>
+                          </Select>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <DialogFooter>
+                      <Button type="submit" disabled={isCreatingReward || isUpdatingReward}>
+                        {(isCreatingReward || isUpdatingReward) ? <Loader2 className="animate-spin" /> : (editingReward ? "Update Reward" : "Create Reward")}
                       </Button>
                     </DialogFooter>
                   </form>
@@ -280,7 +413,7 @@ export default function ParentDashboard() {
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* Column 1 & 2: Task Approvals & Management */}
-          <div className="lg:col-span-2 space-y-6">
+          <div className="lg:col-span-2 space-y-8">
             <div className="space-y-6">
               <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
                 <CheckCircle2 className="text-orange-500" />
@@ -309,7 +442,7 @@ export default function ParentDashboard() {
               )}
             </div>
 
-            <div className="space-y-6 pt-8">
+            <div className="space-y-6">
               <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
                 <Clock className="text-blue-500" />
                 Active Tasks
@@ -327,10 +460,40 @@ export default function ParentDashboard() {
                       </p>
                     </div>
                     <div className="flex gap-2">
-                      <Button size="icon" variant="ghost" onClick={() => handleEdit(task)}>
+                      <Button size="icon" variant="ghost" onClick={() => handleEditTask(task)}>
                         <Pencil className="h-4 w-4" />
                       </Button>
-                      <Button size="icon" variant="ghost" onClick={() => deleteTask(task.id)} disabled={isDeleting}>
+                      <Button size="icon" variant="ghost" onClick={() => deleteTask(task.id)} disabled={isDeletingTask}>
+                        <Trash2 className="h-4 w-4 text-red-500" />
+                      </Button>
+                    </div>
+                  </Card>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-6">
+              <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+                <ShoppingBag className="text-pink-500" />
+                Rewards Store
+                <span className="bg-pink-100 text-pink-700 px-2 py-0.5 rounded-full text-xs">
+                  {rewards?.length || 0}
+                </span>
+              </h2>
+              <div className="grid gap-4">
+                {rewards?.map(reward => (
+                  <Card key={reward.id} className="flex items-center justify-between p-4 bg-white shadow-sm">
+                    <div>
+                      <p className="font-bold text-slate-900">{reward.title}</p>
+                      <p className="text-sm text-slate-500">
+                        {reward.cost} pts • <span className="capitalize">{reward.tier}</span>
+                      </p>
+                    </div>
+                    <div className="flex gap-2">
+                      <Button size="icon" variant="ghost" onClick={() => handleEditReward(reward)}>
+                        <Pencil className="h-4 w-4" />
+                      </Button>
+                      <Button size="icon" variant="ghost" onClick={() => deleteReward(reward.id)} disabled={isDeletingReward}>
                         <Trash2 className="h-4 w-4 text-red-500" />
                       </Button>
                     </div>
