@@ -20,12 +20,8 @@ export const tasks = pgTable("tasks", {
   points: integer("points").notNull(),
   category: text("category", { enum: ["daily", "academic", "bonus"] }).notNull(),
   assigneeId: integer("assignee_id").references(() => users.id), // Which child is this for?
-  status: text("status", { enum: ["pending", "completed", "approved"] }).default("pending").notNull(),
-  // "pending": Assigned/To Do (confusing name, maybe "assigned"?)
-  // User prompt says: "When a child clicks 'Done', the task enters a 'Pending' state."
-  // So: 'assigned' -> child clicks done -> 'pending_approval' -> parent approves -> 'completed'
-  // Let's stick to the prompt's flow but clearer names:
-  // 'assigned' (Todo), 'pending_approval' (Done by kid), 'completed' (Approved by parent)
+  status: text("status", { enum: ["assigned", "pending_approval", "completed"] }).default("assigned").notNull(),
+  // 'assigned' -> child clicks done -> 'pending_approval' -> parent approves -> 'completed'
 });
 
 export const rewards = pgTable("rewards", {
