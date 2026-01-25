@@ -1,0 +1,15 @@
+{
+  "short_name": "Stack & Spend",
+  "name": "Stack & Spend",
+  "icons": [
+    {
+      "src": "icon.jpeg",
+      "sizes": "1024x1024",
+      "type": "image/jpeg"
+    }
+  ],
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff"
+}
