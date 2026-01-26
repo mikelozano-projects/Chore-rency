@@ -61,7 +61,7 @@ const pinFormSchema = z.object({
 
 const userEditSchema = z.object({
   points: z.coerce.number().min(0),
-  avatar: z.string().url("Must be a valid image URL").or(z.string().min(1)),
+  avatar: z.string().optional(),
 });
 
 export default function ParentDashboard() {
@@ -141,6 +141,30 @@ export default function ParentDashboard() {
     resolver: zodResolver(userEditSchema),
     defaultValues: { points: 0, avatar: "" },
   });
+
+  const onImageUpload = async (e: React.ChangeEvent<HTMLInputElement>, userId: number) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (file.size > 1024 * 1024) {
+      toast({ 
+        title: "File too large", 
+        description: "Please choose an image under 1MB",
+        variant: "destructive"
+      });
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const base64String = reader.result as string;
+      updateUserMutation.mutate({ 
+        id: userId, 
+        data: { avatar: base64String } 
+      });
+    };
+    reader.readAsDataURL(file);
+  };
 
   const updatePinMutation = useMutation({
     mutationFn: async (newPin: string) => {
@@ -503,10 +527,10 @@ export default function ParentDashboard() {
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-xl font-bold font-sans">{user.username}</CardTitle>
                 <div className="relative group">
-                  {user.avatar?.startsWith("http") ? (
+                  {user.avatar?.startsWith("data:image") || user.avatar?.startsWith("http") ? (
                     <img src={user.avatar} alt={user.username} className="w-12 h-12 rounded-full object-cover border-2 border-slate-100" />
                   ) : (
-                    <div className="text-3xl">{user.avatar || "👤"}</div>
+                    <div className="text-3xl w-12 h-12 flex items-center justify-center bg-slate-100 rounded-full">{user.avatar || "👤"}</div>
                   )}
                   <Button 
                     size="icon" 
@@ -533,6 +557,20 @@ export default function ParentDashboard() {
             <DialogHeader>
               <DialogTitle>Edit {editingUser?.username}</DialogTitle>
             </DialogHeader>
+            <div className="flex flex-col items-center gap-4 py-4">
+              <div className="relative group">
+                {editingUser?.avatar?.startsWith("data:image") || editingUser?.avatar?.startsWith("http") ? (
+                  <img src={editingUser.avatar} alt={editingUser.username} className="w-24 h-24 rounded-full object-cover border-4 border-slate-100" />
+                ) : (
+                  <div className="text-6xl w-24 h-24 flex items-center justify-center bg-slate-100 rounded-full">{editingUser?.avatar || "👤"}</div>
+                )}
+                <label className="absolute inset-0 flex items-center justify-center bg-black/40 text-white rounded-full opacity-0 group-hover:opacity-100 cursor-pointer transition-opacity">
+                  <ImageIcon className="w-8 h-8" />
+                  <input type="file" className="hidden" accept="image/*" onChange={(e) => editingUser && onImageUpload(e, editingUser.id)} />
+                </label>
+              </div>
+              <p className="text-sm text-slate-500">Click to upload new photo</p>
+            </div>
             <Form {...userForm}>
               <form onSubmit={userForm.handleSubmit(data => updateUserMutation.mutate({ id: editingUser!.id, data }))} className="space-y-4">
                 <FormField
@@ -553,15 +591,15 @@ export default function ParentDashboard() {
                   name="avatar"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Avatar (URL or Emoji)</FormLabel>
+                      <FormLabel>Avatar Emoji (optional)</FormLabel>
                       <FormControl>
-                        <Input placeholder="Enter image URL or emoji" {...field} />
+                        <Input placeholder="Enter emoji" {...field} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
                   )}
                 />
-                <Button type="submit" disabled={updateUserMutation.isPending}>
+                <Button type="submit" className="w-full" disabled={updateUserMutation.isPending}>
                   {updateUserMutation.isPending ? <Loader2 className="animate-spin" /> : "Save Changes"}
                 </Button>
               </form>
