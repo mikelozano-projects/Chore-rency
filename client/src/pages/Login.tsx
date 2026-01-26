@@ -120,7 +120,7 @@ export default function Login() {
           <form onSubmit={handleParentLogin} className="space-y-4 pt-4">
             <Input
               type="password"
-              placeholder="PIN (Try 1234)"
+              placeholder="PIN"
               value={pin}
               onChange={(e) => setPin(e.target.value)}
               className="text-center text-3xl tracking-[1em] h-16 rounded-xl font-mono"

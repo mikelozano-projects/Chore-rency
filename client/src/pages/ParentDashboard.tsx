@@ -4,7 +4,7 @@ import { useTasks, useUpdateTaskStatus, useResetTasks, useCreateTask, useUpdateT
 import { useRedemptions, useFulfillRedemption, useCreateReward, useUpdateReward, useDeleteReward, useRewards } from "@/hooks/use-rewards";
 import { TaskCard } from "@/components/TaskCard";
 import { cn } from "@/lib/utils";
-import { Loader2, CheckCircle2, RotateCcw, AlertCircle, Clock, Plus, Pencil, Trash2, ShoppingBag } from "lucide-react";
+import { Loader2, CheckCircle2, RotateCcw, AlertCircle, Clock, Plus, Pencil, Trash2, ShoppingBag, Settings, User as UserIcon, Image as ImageIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -40,16 +40,28 @@ import {
 import { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { insertTaskSchema, insertRewardSchema, type Task, type Reward } from "@shared/schema";
+import { insertTaskSchema, insertRewardSchema, type Task, type Reward, type User } from "@shared/schema";
 import * as z from "zod";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { api } from "@shared/routes";
+import { useToast } from "@/hooks/use-toast";
 
 const taskFormSchema = insertTaskSchema.extend({
   points: z.coerce.number().min(1),
-  assigneeId: z.coerce.number(),
+  assigneeId: z.coerce.string(), // Changed to string for "both" option
 });
 
 const rewardFormSchema = insertRewardSchema.extend({
   cost: z.coerce.number().min(1),
+});
+
+const pinFormSchema = z.object({
+  newPin: z.string().length(4, "PIN must be 4 digits").regex(/^\d+$/, "PIN must be numeric"),
+});
+
+const userEditSchema = z.object({
+  points: z.coerce.number().min(0),
+  avatar: z.string().url("Must be a valid image URL").or(z.string().min(1)),
 });
 
 export default function ParentDashboard() {
@@ -73,6 +85,13 @@ export default function ParentDashboard() {
 
   const [isRewardDialogOpen, setIsRewardDialogOpen] = useState(false);
   const [editingReward, setEditingReward] = useState<Reward | null>(null);
+
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isUserEditOpen, setIsUserEditOpen] = useState(false);
+  const [editingUser, setEditingUser] = useState<User | null>(null);
+
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
 
   const kids = users?.filter(u => u.role === "child") || [];
   
@@ -98,7 +117,7 @@ export default function ParentDashboard() {
       description: "",
       points: 10,
       category: "daily",
-      assigneeId: kids[0]?.id || 0,
+      assigneeId: kids[0]?.id.toString() || "",
       status: "assigned",
     },
   });
@@ -113,23 +132,63 @@ export default function ParentDashboard() {
     },
   });
 
+  const pinForm = useForm<z.infer<typeof pinFormSchema>>({
+    resolver: zodResolver(pinFormSchema),
+    defaultValues: { newPin: "" },
+  });
+
+  const userForm = useForm<z.infer<typeof userEditSchema>>({
+    resolver: zodResolver(userEditSchema),
+    defaultValues: { points: 0, avatar: "" },
+  });
+
+  const updatePinMutation = useMutation({
+    mutationFn: async (newPin: string) => {
+      const res = await fetch("/api/settings/pin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ newPin }),
+      });
+      if (!res.ok) throw new Error("Failed to update PIN");
+    },
+    onSuccess: () => {
+      toast({ title: "PIN Updated", description: "Your parent PIN has been changed." });
+      setIsSettingsOpen(false);
+      pinForm.reset();
+    },
+  });
+
+  const updateUserMutation = useMutation({
+    mutationFn: async ({ id, data }: { id: number, data: any }) => {
+      const res = await fetch(`/api/users/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      });
+      if (!res.ok) throw new Error("Failed to update user");
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [api.auth.users.path] });
+      toast({ title: "User Updated", description: "Changes saved successfully." });
+      setIsUserEditOpen(false);
+    },
+  });
+
   const onTaskSubmit = (values: z.infer<typeof taskFormSchema>) => {
-    if (editingTask) {
-      updateTask({ id: editingTask.id, ...values }, {
-        onSuccess: () => {
-          setIsTaskDialogOpen(false);
-          setEditingTask(null);
-          taskForm.reset();
-        }
-      });
-    } else {
-      createTask(values, {
-        onSuccess: () => {
-          setIsTaskDialogOpen(false);
-          taskForm.reset();
-        }
-      });
-    }
+    const assigneeIds = values.assigneeId === "both" ? kids.map(k => k.id) : [parseInt(values.assigneeId)];
+    
+    assigneeIds.forEach(id => {
+      const taskData = { ...values, assigneeId: id };
+      if (editingTask && assigneeIds.length === 1) {
+        updateTask({ id: editingTask.id, ...taskData });
+      } else {
+        createTask(taskData);
+      }
+    });
+    
+    setIsTaskDialogOpen(false);
+    setEditingTask(null);
+    taskForm.reset();
   };
 
   const onRewardSubmit = (values: z.infer<typeof rewardFormSchema>) => {
@@ -158,7 +217,7 @@ export default function ParentDashboard() {
       description: task.description || "",
       points: task.points,
       category: task.category,
-      assigneeId: task.assigneeId || 0,
+      assigneeId: task.assigneeId?.toString() || "",
       status: task.status as any,
     });
     setIsTaskDialogOpen(true);
@@ -171,7 +230,7 @@ export default function ParentDashboard() {
       description: "",
       points: 10,
       category: "daily",
-      assigneeId: kids[0]?.id || 0,
+      assigneeId: kids[0]?.id.toString() || "",
       status: "assigned",
     });
     setIsTaskDialogOpen(true);
@@ -199,6 +258,15 @@ export default function ParentDashboard() {
     setIsRewardDialogOpen(true);
   };
 
+  const handleEditUser = (user: User) => {
+    setEditingUser(user);
+    userForm.reset({
+      points: user.points,
+      avatar: user.avatar || "",
+    });
+    setIsUserEditOpen(true);
+  };
+
   if (isLoadingTasks || isLoadingRedemptions || isLoadingRewards) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
@@ -217,6 +285,40 @@ export default function ParentDashboard() {
             <p className="text-slate-500">Overview of family tasks and rewards.</p>
           </div>
           <div className="flex gap-2">
+            <Dialog open={isSettingsOpen} onOpenChange={setIsSettingsOpen}>
+              <DialogTrigger asChild>
+                <Button variant="outline">
+                  <Settings className="mr-2 h-4 w-4" />
+                  Settings
+                </Button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Parent Settings</DialogTitle>
+                </DialogHeader>
+                <Form {...pinForm}>
+                  <form onSubmit={pinForm.handleSubmit(v => updatePinMutation.mutate(v.newPin))} className="space-y-4">
+                    <FormField
+                      control={pinForm.control}
+                      name="newPin"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Change Parent PIN</FormLabel>
+                          <FormControl>
+                            <Input placeholder="Enter 4-digit PIN" maxLength={4} {...field} />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <Button type="submit" disabled={updatePinMutation.isPending}>
+                      {updatePinMutation.isPending ? <Loader2 className="animate-spin" /> : "Update PIN"}
+                    </Button>
+                  </form>
+                </Form>
+              </DialogContent>
+            </Dialog>
+
             <Dialog open={isTaskDialogOpen} onOpenChange={setIsTaskDialogOpen}>
               <DialogTrigger asChild>
                 <Button onClick={handleCreateTask} className="bg-green-600 hover:bg-green-700">
@@ -262,7 +364,7 @@ export default function ParentDashboard() {
                       render={({ field }) => (
                         <FormItem>
                           <FormLabel>Assign To</FormLabel>
-                          <Select onValueChange={field.onChange} defaultValue={field.value.toString()}>
+                          <Select onValueChange={field.onChange} defaultValue={field.value}>
                             <FormControl>
                               <SelectTrigger>
                                 <SelectValue placeholder="Select kid" />
@@ -272,6 +374,7 @@ export default function ParentDashboard() {
                               {kids.map(kid => (
                                 <SelectItem key={kid.id} value={kid.id.toString()}>{kid.username}</SelectItem>
                               ))}
+                              <SelectItem value="both">Both Mason & Max</SelectItem>
                             </SelectContent>
                           </Select>
                           <FormMessage />
@@ -394,22 +497,80 @@ export default function ParentDashboard() {
         </div>
 
         {/* Kids Summary Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {kids.map(kid => (
-            <Card key={kid.id} className="shadow-sm">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {users?.map(user => (
+            <Card key={user.id} className="shadow-sm">
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-xl font-bold font-sans">{kid.username}</CardTitle>
-                <div className="text-3xl">{kid.avatar}</div>
+                <CardTitle className="text-xl font-bold font-sans">{user.username}</CardTitle>
+                <div className="relative group">
+                  {user.avatar?.startsWith("http") ? (
+                    <img src={user.avatar} alt={user.username} className="w-12 h-12 rounded-full object-cover border-2 border-slate-100" />
+                  ) : (
+                    <div className="text-3xl">{user.avatar || "👤"}</div>
+                  )}
+                  <Button 
+                    size="icon" 
+                    variant="ghost" 
+                    className="absolute -bottom-2 -right-2 h-6 w-6 rounded-full bg-white shadow-sm border opacity-0 group-hover:opacity-100 transition-opacity"
+                    onClick={() => handleEditUser(user)}
+                  >
+                    <Pencil className="h-3 w-3" />
+                  </Button>
+                </div>
               </CardHeader>
               <CardContent>
-                <div className="text-3xl font-bold text-slate-900">{kid.points} pts</div>
+                <div className="text-3xl font-bold text-slate-900">{user.points} pts</div>
                 <p className="text-xs text-muted-foreground mt-1">
-                  {allTasks?.filter(t => t.assigneeId === kid.id && t.status === "completed").length} tasks completed today
+                  {user.role === "child" 
+                    ? `${allTasks?.filter(t => t.assigneeId === user.id && t.status === "completed").length} tasks completed today`
+                    : "Parent Profile"
+                  }
                 </p>
               </CardContent>
             </Card>
           ))}
         </div>
+
+        <Dialog open={isUserEditOpen} onOpenChange={setIsUserEditOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Edit {editingUser?.username}</DialogTitle>
+            </DialogHeader>
+            <Form {...userForm}>
+              <form onSubmit={userForm.handleSubmit(data => updateUserMutation.mutate({ id: editingUser!.id, data }))} className="space-y-4">
+                <FormField
+                  control={userForm.control}
+                  name="points"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Points Balance</FormLabel>
+                      <FormControl>
+                        <Input type="number" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={userForm.control}
+                  name="avatar"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Avatar (URL or Emoji)</FormLabel>
+                      <FormControl>
+                        <Input placeholder="Enter image URL or emoji" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <Button type="submit" disabled={updateUserMutation.isPending}>
+                  {updateUserMutation.isPending ? <Loader2 className="animate-spin" /> : "Save Changes"}
+                </Button>
+              </form>
+            </Form>
+          </DialogContent>
+        </Dialog>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* Column 1 & 2: Task Approvals & Management */}

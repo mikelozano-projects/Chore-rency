@@ -217,6 +217,38 @@ export async function registerRoutes(
     res.json(redemption);
   });
 
+  // Settings & User Updates
+  app.post("/api/settings/pin", async (req, res) => {
+    const { newPin } = req.body;
+    if (!newPin || newPin.length !== 4) {
+      return res.status(400).json({ message: "PIN must be 4 digits" });
+    }
+    const { db } = await import("./db");
+    const { users } = await import("@shared/schema");
+    const { eq } = await import("drizzle-orm");
+    await db.update(users).set({ password: newPin }).where(eq(users.role, "parent"));
+    res.json({ message: "PIN updated" });
+  });
+
+  app.patch("/api/users/:id", async (req, res) => {
+    const id = Number(req.params.id);
+    const { points, avatar } = req.body;
+    const { db } = await import("./db");
+    const { users } = await import("@shared/schema");
+    const { eq } = await import("drizzle-orm");
+    
+    const [updatedUser] = await db.update(users)
+      .set({ 
+        ...(points !== undefined && { points }),
+        ...(avatar !== undefined && { avatar })
+      })
+      .where(eq(users.id, id))
+      .returning();
+      
+    if (!updatedUser) return res.status(404).json({ message: "User not found" });
+    res.json(updatedUser);
+  });
+
   // Seed Data
   await seedDatabase();
 
@@ -229,7 +261,7 @@ async function seedDatabase() {
     console.log("Seeding database...");
     
     // Create Users
-    const parent = await storage.createUser({ username: "Parent", password: "1234", role: "parent", points: 0, avatar: "👨‍👩‍👦" });
+    const parent = await storage.createUser({ username: "Parent", password: "6453", role: "parent", points: 0, avatar: "👨‍👩‍👦" });
     const mason = await storage.createUser({ username: "Mason", role: "child", points: 20, avatar: "👦" });
     const max = await storage.createUser({ username: "Max", role: "child", points: 10, avatar: "👶" });
 

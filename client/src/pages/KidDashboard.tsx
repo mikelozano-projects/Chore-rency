@@ -56,9 +56,18 @@ export default function KidDashboard() {
         
         <div className="inline-flex flex-col items-center justify-center p-8 bg-white rounded-3xl shadow-xl shadow-blue-500/10 border border-blue-100 min-w-[280px]">
           <span className="text-slate-400 text-sm font-bold uppercase tracking-widest mb-2">Your Wallet</span>
-          <div className="flex items-center gap-3">
-            <span className="text-7xl font-black text-slate-800 tracking-tight">{currentUser?.points || 0}</span>
-            <Star className="w-12 h-12 fill-yellow-400 text-yellow-400 animate-pulse" />
+          <div className="flex items-center gap-4">
+            <div className="w-16 h-16 rounded-2xl bg-slate-50 shadow-inner flex items-center justify-center border border-slate-100 overflow-hidden">
+              {currentUser?.avatar?.startsWith("http") ? (
+                <img src={currentUser.avatar} alt={currentUser.username} className="w-full h-full object-cover" />
+              ) : (
+                <div className="text-4xl">{currentUser?.avatar || "👦"}</div>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-7xl font-black text-slate-800 tracking-tight">{currentUser?.points || 0}</span>
+              <Star className="w-12 h-12 fill-yellow-400 text-yellow-400 animate-pulse" />
+            </div>
           </div>
           <span className="text-slate-400 font-medium mt-2">Points Available</span>
         </div>
