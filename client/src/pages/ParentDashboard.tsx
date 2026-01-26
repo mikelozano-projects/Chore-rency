@@ -497,8 +497,8 @@ export default function ParentDashboard() {
         </div>
 
         {/* Kids Summary Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {users?.map(user => (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {kids?.map(user => (
             <Card key={user.id} className="shadow-sm">
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-xl font-bold font-sans">{user.username}</CardTitle>
@@ -521,10 +521,7 @@ export default function ParentDashboard() {
               <CardContent>
                 <div className="text-3xl font-bold text-slate-900">{user.points} pts</div>
                 <p className="text-xs text-muted-foreground mt-1">
-                  {user.role === "child" 
-                    ? `${allTasks?.filter(t => t.assigneeId === user.id && t.status === "completed").length} tasks completed today`
-                    : "Parent Profile"
-                  }
+                  {allTasks?.filter(t => t.assigneeId === user.id && t.status === "completed").length} tasks completed today
                 </p>
               </CardContent>
             </Card>
