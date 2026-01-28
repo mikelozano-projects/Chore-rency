@@ -36,9 +36,18 @@ export function TaskCard({ task, onStatusChange, variant = "kid", isPending, ass
     if (task.status === "pending_approval") {
       if (isKid) {
         return (
-          <div className="flex items-center gap-2 text-yellow-600 font-bold bg-yellow-50 px-4 py-2 rounded-full">
-            <Clock className="w-5 h-5" />
-            <span>Waiting for Mom/Dad</span>
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center gap-2 text-yellow-600 font-bold bg-yellow-50 px-4 py-2 rounded-full">
+              <Clock className="w-5 h-5" />
+              <span>Waiting for Mom/Dad</span>
+            </div>
+            <button
+              onClick={() => onStatusChange("assigned")}
+              disabled={isPending}
+              className="text-slate-400 text-xs hover:text-slate-600 underline transition-colors"
+            >
+              Oops! I didn't finish this yet. (Undo)
+            </button>
           </div>
         );
       } else {
