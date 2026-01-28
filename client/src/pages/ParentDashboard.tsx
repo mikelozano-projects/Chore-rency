@@ -625,15 +625,19 @@ export default function ParentDashboard() {
                 </div>
               ) : (
                 <div className="grid gap-4">
-                  {pendingApprovals.map(task => (
-                    <TaskCard
-                      key={task.id}
-                      task={task}
-                      variant="parent"
-                      isPending={isUpdatingStatus}
-                      onStatusChange={(status) => updateTaskStatus({ id: task.id, status })}
-                    />
-                  ))}
+                  {pendingApprovals.map(task => {
+                    const kid = kids.find(k => k.id === task.assigneeId);
+                    return (
+                      <TaskCard
+                        key={task.id}
+                        task={task}
+                        variant="parent"
+                        isPending={isUpdatingStatus}
+                        onStatusChange={(status) => updateTaskStatus({ id: task.id, status })}
+                        assigneeName={kid?.username}
+                      />
+                    );
+                  })}
                 </div>
               )}
             </div>

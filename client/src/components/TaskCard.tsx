@@ -8,9 +8,10 @@ interface TaskCardProps {
   onStatusChange: (status: "pending_approval" | "completed" | "assigned") => void;
   variant?: "kid" | "parent";
   isPending?: boolean;
+  assigneeName?: string;
 }
 
-export function TaskCard({ task, onStatusChange, variant = "kid", isPending }: TaskCardProps) {
+export function TaskCard({ task, onStatusChange, variant = "kid", isPending, assigneeName }: TaskCardProps) {
   const isKid = variant === "kid";
   
   const getCategoryColor = (category: string) => {
@@ -111,6 +112,12 @@ export function TaskCard({ task, onStatusChange, variant = "kid", isPending }: T
             )}>
               {task.title}
             </h3>
+            {assigneeName && !isKid && (
+              <div className="flex items-center gap-1 text-orange-600 font-medium text-xs mt-0.5">
+                <Clock className="w-3 h-3" />
+                <span>Requested by {assigneeName}</span>
+              </div>
+            )}
             {task.description && (
               <p className="text-slate-500 text-sm mt-1">{task.description}</p>
             )}
