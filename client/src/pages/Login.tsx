@@ -1,143 +1,159 @@
-import { useUsers, useLogin } from "@/hooks/use-auth";
-import { useAuthStore } from "@/hooks/use-auth";
-import { useState } from "react";
+import { supportsPasskeys, useLogin, usePasskeyUnlock, useUsers } from "@/hooks/use-auth";
+import { useState, type FormEvent } from "react";
 import { useLocation } from "wouter";
-import { motion, AnimatePresence } from "framer-motion";
-import { cn } from "@/lib/utils";
-import { Loader2, ArrowLeft, KeyRound } from "lucide-react";
+import { ArrowUpRight, Fingerprint, KeyRound, Loader2, Sun, Waves } from "lucide-react";
+import type { PublicUser } from "@shared/schema";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 
+function FamilyTile({ profile, onSelect, disabled }: {
+  profile: PublicUser;
+  onSelect: () => void;
+  disabled: boolean;
+}) {
+  const [photoFailed, setPhotoFailed] = useState(false);
+  const parent = profile.role === "parent";
+  const name = parent ? "Parents" : profile.username;
+  const photo = parent ? "parents" : profile.username.toLowerCase();
+  const hasPhoto = ["parents", "max", "mason"].includes(photo) && !photoFailed;
+  const avatar = profile.avatar && !/^(?:data:|https?:)/.test(profile.avatar) ? profile.avatar : parent ? "☀️" : "🌺";
+
+  return (
+    <button className="family-tile" data-profile={photo} type="button" disabled={disabled} onClick={onSelect}>
+      <span className="family-tile-photo">
+        {hasPhoto ? (
+          <img src={`/images/${photo}-tile.jpg`} alt="" onError={() => setPhotoFailed(true)} />
+        ) : <span className="family-tile-avatar" aria-hidden="true">{avatar}</span>}
+        {parent && <span className="family-tile-lock"><KeyRound size={14} aria-hidden="true" /> Locked</span>}
+      </span>
+      <span className="family-tile-label">
+        <span>
+          <span className="family-tile-name">{name}</span>
+          <span className="family-tile-detail">{parent ? "Family dashboard" : "My chores & rewards"}</span>
+        </span>
+        <span className="family-tile-arrow"><ArrowUpRight size={18} aria-hidden="true" /></span>
+      </span>
+    </button>
+  );
+}
+
 export default function Login() {
-  const { data: users, isLoading } = useUsers();
-  const { mutate: login, isPending } = useLogin();
+  const { data: users, isLoading, isError, refetch } = useUsers();
+  const login = useLogin();
+  const unlock = usePasskeyUnlock();
   const [, setLocation] = useLocation();
   const [selectedUser, setSelectedUser] = useState<string | null>(null);
   const [pin, setPin] = useState("");
   const [error, setError] = useState("");
+  const busy = login.isPending || unlock.isPending;
+  const profiles = users?.slice().sort((a, b) => Number(b.role === "parent") - Number(a.role === "parent")
+    || a.username.localeCompare(b.username));
 
-  const handleUserSelect = (username: string, role: string) => {
-    if (role === "child") {
-      // Direct login for kids
-      login({ username }, {
-        onSuccess: () => setLocation("/dashboard/kid")
-      });
-    } else {
-      // Open PIN dialog for parents
-      setSelectedUser(username);
+  function selectProfile(profile: PublicUser) {
+    setError("");
+    if (profile.role === "parent") {
       setPin("");
-      setError("");
+      setSelectedUser(profile.username);
+      return;
     }
-  };
-
-  const handleParentLogin = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedUser) return;
-    
-    login({ username: selectedUser, password: pin }, {
-      onSuccess: () => setLocation("/dashboard/parent"),
-      onError: () => {
-        setError("Incorrect PIN");
-        setPin("");
-      }
+    login.mutate({ username: profile.username }, {
+      onSuccess: () => setLocation("/dashboard/kid"),
+      onError: error => setError(error.message),
     });
-  };
+  }
 
-  if (isLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
-        <Loader2 className="w-10 h-10 animate-spin text-slate-300" />
-      </div>
-    );
+  function submitPin(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedUser || busy) return;
+    setError("");
+    login.mutate({ username: selectedUser, password: pin }, {
+      onSuccess: () => setLocation("/dashboard/parent"),
+      onError: error => {
+        setError(error.message);
+        setPin("");
+      },
+    });
+  }
+
+  function promptPasskey() {
+    if (!selectedUser || busy) return;
+    setError("");
+    unlock.mutate(selectedUser, {
+      onSuccess: () => setLocation("/dashboard/parent"),
+      onError: error => setError(error.name === "NotAllowedError"
+        ? "Passkey unlock ended. Try again or enter your PIN."
+        : error.message),
+    });
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-50 flex flex-col items-center justify-center p-6">
-      <div className="w-full max-w-4xl">
-        <div className="text-center mb-12 space-y-4">
-          <h1 className="text-5xl font-kid font-bold text-slate-800 tracking-tight">
-            Who is here?
-          </h1>
-          <p className="text-xl text-slate-500">Tap your profile to start</p>
+    <div className="island-scene island-home min-h-dvh">
+      <header className="island-home-nav">
+        <div className="flex items-center gap-2.5">
+          <span className="island-mark"><Sun size={20} aria-hidden="true" /></span>
+          <span className="text-lg font-bold tracking-tight">Chore-rency</span>
         </div>
+        <span className="island-home-family"><Waves size={16} aria-hidden="true" /> Lozano family</span>
+      </header>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-8 justify-items-center">
-          {users?.map((user) => (
-            <motion.button
-              key={user.id}
-              onClick={() => handleUserSelect(user.username, user.role)}
-              whileHover={{ scale: 1.05, y: -5 }}
-              whileTap={{ scale: 0.95 }}
-              className="relative group w-full max-w-[240px]"
-            >
-              <div className={cn(
-                "aspect-square rounded-[2rem] flex flex-col items-center justify-center gap-4 transition-all shadow-xl hover:shadow-2xl border-4",
-                user.role === "child" 
-                  ? "bg-white border-blue-100 hover:border-[hsl(var(--kid-blue))]" 
-                  : "bg-slate-800 border-slate-700 hover:border-slate-600 text-white"
-              )}>
-                <div className="text-6xl filter drop-shadow-md">
-                  {user.avatar || (user.role === "child" ? "👦" : "🛡️")}
-                </div>
-                <div className={cn(
-                  "font-bold text-2xl font-kid",
-                  user.role === "child" ? "text-slate-700" : "text-slate-100"
-                )}>
-                  {user.username}
-                </div>
-              </div>
-              
-              {/* Spinning loading indicator if this specific user is logging in */}
-              {isPending && (
-                <div className="absolute inset-0 bg-white/50 rounded-[2rem] flex items-center justify-center backdrop-blur-sm">
-                  <Loader2 className="w-10 h-10 animate-spin text-primary" />
-                </div>
-              )}
-            </motion.button>
+      <main className="island-home-main">
+        <div className="island-home-intro">
+          <h1 className="island-heading">Aloha, family<span>!</span></h1>
+          <p>Choose your profile to open your chores and rewards.</p>
+        </div>
+        {isLoading && <Loader2 className="mx-auto h-8 w-8 animate-spin text-primary" role="status" aria-label="Loading profiles" />}
+        {isError && (
+          <div className="island-glass mx-auto w-fit rounded-2xl p-4 text-center" role="alert">
+            <p className="mb-3">Could not load family profiles.</p>
+            <Button onClick={() => refetch()}>Try again</Button>
+          </div>
+        )}
+        <div className="family-tiles">
+          {profiles?.map(profile => (
+            <FamilyTile key={profile.id} profile={profile} disabled={busy} onSelect={() => selectProfile(profile)} />
           ))}
         </div>
-      </div>
+        {!selectedUser && error && <p className="island-glass mt-4 rounded-xl p-3" role="alert">{error}</p>}
+      </main>
 
-      <Dialog open={!!selectedUser} onOpenChange={(open) => !open && setSelectedUser(null)}>
-        <DialogContent className="sm:max-w-md rounded-2xl">
-          <DialogHeader className="text-center">
-            <div className="mx-auto w-12 h-12 bg-slate-100 rounded-full flex items-center justify-center mb-4">
-              <KeyRound className="w-6 h-6 text-slate-500" />
-            </div>
-            <DialogTitle className="text-xl font-bold font-sans">Enter Parent PIN</DialogTitle>
-            <DialogDescription>
-              Please verify it's really you, {selectedUser}.
-            </DialogDescription>
+      <Dialog open={!!selectedUser} onOpenChange={open => {
+        if (!open && !busy) {
+          setSelectedUser(null);
+          setError("");
+        }
+      }}>
+        <DialogContent className="island-dialog sm:max-w-md">
+          <DialogHeader>
+            <div className="island-mark mb-2"><KeyRound size={19} aria-hidden="true" /></div>
+            <DialogTitle className="island-heading text-2xl">Parent unlock</DialogTitle>
+            <DialogDescription>Use your device passkey or enter your parent PIN.</DialogDescription>
           </DialogHeader>
-
-          <form onSubmit={handleParentLogin} className="space-y-4 pt-4">
+          {supportsPasskeys() && (
+            <Button type="button" onClick={promptPasskey} disabled={busy} className="h-12 gap-2">
+              <Fingerprint size={19} aria-hidden="true" />
+              {unlock.isPending ? "Waiting for your device…" : "Unlock with passkey"}
+            </Button>
+          )}
+          <form onSubmit={submitPin} className="grid gap-3">
+            <label htmlFor="parent-pin" className="text-sm font-semibold">Parent PIN</label>
             <Input
+              id="parent-pin"
               type="password"
-              placeholder="PIN"
-              value={pin}
-              onChange={(e) => setPin(e.target.value)}
-              className="text-center text-3xl tracking-[1em] h-16 rounded-xl font-mono"
+              inputMode="numeric"
+              pattern="[0-9]{4}"
+              autoComplete="off"
               maxLength={4}
-              autoFocus
+              required
+              value={pin}
+              onChange={event => setPin(event.target.value.replace(/\D/g, ""))}
+              className="h-12 text-center text-xl tracking-[.55em]"
             />
-            {error && (
-              <p className="text-red-500 text-sm text-center font-medium">{error}</p>
-            )}
-            <Button 
-              type="submit" 
-              className="w-full h-12 text-lg rounded-xl" 
-              disabled={isPending || pin.length < 4}
-            >
-              {isPending ? <Loader2 className="animate-spin" /> : "Unlock Dashboard"}
+            <Button type="submit" variant="outline" className="h-12" disabled={busy || pin.length !== 4}>
+              {login.isPending ? "Unlocking…" : "Unlock with PIN"}
             </Button>
           </form>
+          {error && <p className="text-sm font-medium text-destructive" role="alert">{error}</p>}
         </DialogContent>
       </Dialog>
     </div>

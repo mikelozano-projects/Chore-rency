@@ -53,7 +53,7 @@ export function TaskCard({ task, onStatusChange, variant = "kid", isPending, ass
         );
       } else {
         return (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
              <button
               onClick={() => onStatusChange("assigned")}
               disabled={isPending}
@@ -101,7 +101,7 @@ export function TaskCard({ task, onStatusChange, variant = "kid", isPending, ass
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       className={cn(
-        "relative overflow-hidden bg-white rounded-2xl border transition-all duration-300",
+        "relative overflow-hidden task-surface rounded-2xl border transition-all duration-300",
         isKid ? "p-6 shadow-soft hover:shadow-md border-slate-100" : "p-4 border-slate-200"
       )}
     >

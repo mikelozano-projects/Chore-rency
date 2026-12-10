@@ -1,11 +1,11 @@
 import { PageLayout } from "@/components/PageLayout";
-import { useAuthStore, useUsers } from "@/hooks/use-auth";
+import { supportsPasskeys, usePasskeyRegistration, useUsers } from "@/hooks/use-auth";
 import { useTasks, useUpdateTaskStatus, useResetTasks, useCreateTask, useUpdateTask, useDeleteTask } from "@/hooks/use-tasks";
 import { useRedemptions, useFulfillRedemption, useCreateReward, useUpdateReward, useDeleteReward, useRewards } from "@/hooks/use-rewards";
 import { LocalDateTime } from "@/components/LocalDateTime";
 import { TaskCard } from "@/components/TaskCard";
 import { cn } from "@/lib/utils";
-import { Loader2, CheckCircle2, RotateCcw, AlertCircle, Clock, Plus, Pencil, Trash2, ShoppingBag, Settings, User as UserIcon, Image as ImageIcon } from "lucide-react";
+import { Loader2, Fingerprint, CheckCircle2, RotateCcw, AlertCircle, Clock, Plus, Pencil, Trash2, ShoppingBag, Settings, User as UserIcon, Image as ImageIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -41,7 +41,7 @@ import {
 import { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { insertTaskSchema, insertRewardSchema, type Task, type Reward, type User } from "@shared/schema";
+import { insertTaskSchema, insertRewardSchema, type Task, type Reward, type PublicUser } from "@shared/schema";
 import * as z from "zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, buildUrl } from "@shared/routes";
@@ -67,6 +67,7 @@ const userEditSchema = z.object({
 
 export default function ParentDashboard() {
   const { data: users } = useUsers();
+  const registerPasskey = usePasskeyRegistration();
   const { data: allTasks, isLoading: isLoadingTasks } = useTasks();
   const { mutate: updateTaskStatus, isPending: isUpdatingStatus } = useUpdateTaskStatus();
   const { mutate: resetTasks, isPending: isResetting } = useResetTasks();
@@ -89,7 +90,7 @@ export default function ParentDashboard() {
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isUserEditOpen, setIsUserEditOpen] = useState(false);
-  const [editingUser, setEditingUser] = useState<User | null>(null);
+  const [editingUser, setEditingUser] = useState<PublicUser | null>(null);
 
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -293,7 +294,7 @@ export default function ParentDashboard() {
     setIsRewardDialogOpen(true);
   };
 
-  const handleEditUser = (user: User) => {
+  const handleEditUser = (user: PublicUser) => {
     setEditingUser(user);
     userForm.reset({
       points: user.points,
@@ -304,7 +305,7 @@ export default function ParentDashboard() {
 
   if (isLoadingTasks || isLoadingRedemptions || isLoadingRewards) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
+      <div className="min-h-screen flex items-center justify-center island-scene">
         <Loader2 className="w-10 h-10 animate-spin text-slate-400" />
       </div>
     );
@@ -314,12 +315,21 @@ export default function ParentDashboard() {
     <PageLayout variant="parent">
       <div className="space-y-8">
         {/* Header Section */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="island-glass flex flex-col justify-between gap-5 rounded-3xl p-5 sm:p-7 xl:flex-row xl:items-center">
           <div>
-            <h1 className="text-3xl font-bold text-slate-900 tracking-tight font-sans">Dashboard</h1>
-            <p className="text-slate-500">Overview of family tasks and rewards.</p>
+            <h1 className="island-heading text-3xl sm:text-4xl">Parent dashboard</h1>
+            <p className="mt-1 text-sm text-muted-foreground">Manage family chores, points, and rewards.</p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            {supportsPasskeys() && (
+              <Button variant="outline" disabled={registerPasskey.isPending} onClick={() => registerPasskey.mutate(undefined, {
+                onSuccess: () => toast({ title: "Passkey added", description: "Use it the next time you unlock the parent dashboard." }),
+                onError: (error) => toast({ title: "Passkey not added", description: error.message, variant: "destructive" }),
+              })}>
+                <Fingerprint className="mr-2 h-4 w-4" />
+                {registerPasskey.isPending ? "Adding passkey…" : "Add a passkey"}
+              </Button>
+            )}
             <Dialog open={isSettingsOpen} onOpenChange={setIsSettingsOpen}>
               <DialogTrigger asChild>
                 <Button variant="outline">
@@ -356,7 +366,7 @@ export default function ParentDashboard() {
 
             <Dialog open={isTaskDialogOpen} onOpenChange={setIsTaskDialogOpen}>
               <DialogTrigger asChild>
-                <Button onClick={handleCreateTask} className="bg-green-600 hover:bg-green-700">
+                <Button onClick={handleCreateTask}>
                   <Plus className="mr-2 h-4 w-4" />
                   New Task
                 </Button>
@@ -450,7 +460,7 @@ export default function ParentDashboard() {
 
             <Dialog open={isRewardDialogOpen} onOpenChange={setIsRewardDialogOpen}>
               <DialogTrigger asChild>
-                <Button onClick={handleCreateReward} className="bg-purple-600 hover:bg-purple-700">
+                <Button onClick={handleCreateReward} className="bg-[#ad4536] hover:bg-[#923628]">
                   <Plus className="mr-2 h-4 w-4" />
                   New Reward
                 </Button>
@@ -681,9 +691,9 @@ export default function ParentDashboard() {
 
             <div className="space-y-6">
               <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-                <Clock className="text-blue-500" />
+                <Clock className="text-primary" />
                 Active Tasks
-                <span className="bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full text-xs">
+                <span className="bg-teal-100 text-teal-900 px-2 py-0.5 rounded-full text-xs">
                   {activeTasks.length}
                 </span>
               </h2>
@@ -766,9 +776,9 @@ export default function ParentDashboard() {
           {/* Column 3: Reward Fulfillment */}
           <div className="space-y-6">
             <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-              <Clock className="text-purple-500" />
+              <Clock className="text-[#ad4536]" />
               Reward Requests
-              <span className="bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full text-xs">
+              <span className="bg-accent text-accent-foreground px-2 py-0.5 rounded-full text-xs">
                 {pendingRedemptions.length}
               </span>
             </h2>
@@ -780,7 +790,7 @@ export default function ParentDashboard() {
                 </div>
               ) : (
                 pendingRedemptions.map(redemption => (
-                  <Card key={redemption.id} className="overflow-hidden border-l-4 border-l-purple-500">
+                  <Card key={redemption.id} className="overflow-hidden border-l-4 border-l-[#ad4536]">
                     <CardContent className="p-4">
                       <div className="flex justify-between items-start mb-3">
                         <div>
@@ -795,7 +805,7 @@ export default function ParentDashboard() {
                       </div>
                       <Button 
                         size="sm" 
-                        className="w-full bg-purple-600 hover:bg-purple-700"
+                        className="w-full bg-[#ad4536] hover:bg-[#923628]"
                         onClick={() => fulfillRedemption(redemption.id)}
                         disabled={isFulfilling}
                       >

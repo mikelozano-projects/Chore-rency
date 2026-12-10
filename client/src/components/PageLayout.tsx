@@ -1,74 +1,48 @@
-import React from "react";
+import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import { useAuthStore } from "@/hooks/use-auth";
-import { LogOut } from "lucide-react";
+import { useLogout, useSession } from "@/hooks/use-auth";
+import { useToast } from "@/hooks/use-toast";
+import { LogOut, Sun } from "lucide-react";
 import { useLocation } from "wouter";
 
 interface PageLayoutProps {
-  children: React.ReactNode;
+  children: ReactNode;
   className?: string;
   variant?: "parent" | "kid";
 }
 
 export function PageLayout({ children, className, variant = "kid" }: PageLayoutProps) {
-  const { user, logout } = useAuthStore();
+  const { data: user } = useSession();
+  const logout = useLogout();
+  const { toast } = useToast();
   const [, setLocation] = useLocation();
 
-  const handleLogout = () => {
-    logout();
-    setLocation("/");
-  };
-
   return (
-    <div className={cn(
-      "min-h-screen transition-colors duration-500",
-      variant === "kid" ? "bg-[#f0f9ff]" : "bg-slate-50"
-    )}>
-      {/* Navbar */}
-      <header className={cn(
-        "sticky top-0 z-50 w-full backdrop-blur-md border-b transition-colors",
-        variant === "kid" 
-          ? "bg-white/70 border-blue-100" 
-          : "bg-white/80 border-slate-200"
-      )}>
-        <div className="container max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className={cn(
-              "w-8 h-8 rounded-lg flex items-center justify-center font-bold text-white",
-              variant === "kid" ? "bg-[hsl(var(--kid-blue))]" : "bg-slate-900"
-            )}>
-              L
-            </div>
-            <span className={cn(
-              "font-bold text-lg hidden sm:inline-block",
-              variant === "kid" ? "font-kid text-slate-700" : "font-sans text-slate-900"
-            )}>
-              Lozano Task Hub
-            </span>
+    <div className={cn("island-scene island-dashboard min-h-dvh", variant === "parent" && "island-parent")}>
+      <header className="island-nav sticky top-0 z-40">
+        <div className="mx-auto flex min-h-16 max-w-7xl items-center justify-between gap-2 px-4 sm:px-7">
+          <div className="flex items-center gap-2.5">
+            <span className="island-mark"><Sun size={19} aria-hidden="true" /></span>
+            <span className="text-lg font-bold tracking-tight">Chore-rency</span>
           </div>
-
-          <div className="flex items-center gap-4">
-            {user && (
-              <div className="flex items-center gap-3 bg-white/50 px-3 py-1.5 rounded-full border border-black/5">
-                <span className="text-xl">{user.avatar || "👤"}</span>
-                <span className="font-medium text-sm">{user.username}</span>
-              </div>
-            )}
-            
-            <button 
-              onClick={handleLogout}
-              className="p-2 hover:bg-black/5 rounded-full transition-colors text-slate-500 hover:text-red-500"
-              title="Switch User"
+          <div className="flex items-center gap-2 sm:gap-4">
+            {user && <span className="hidden text-sm font-semibold sm:inline">{user.username}</span>}
+            <button
+              type="button"
+              onClick={() => logout.mutate(undefined, {
+                onSuccess: () => setLocation("/"),
+                onError: () => toast({ title: "Could not switch profiles", variant: "destructive" }),
+              })}
+              disabled={logout.isPending}
+              className="island-switch"
             >
-              <LogOut className="w-5 h-5" />
+              <LogOut className="h-4 w-4" aria-hidden="true" />
+              Switch profile
             </button>
           </div>
         </div>
       </header>
-
-      <main className={cn("container max-w-7xl mx-auto px-4 py-8", className)}>
-        {children}
-      </main>
+      <main className={cn("mx-auto max-w-7xl px-4 py-6 sm:px-7 sm:py-9", className)}>{children}</main>
     </div>
   );
 }
