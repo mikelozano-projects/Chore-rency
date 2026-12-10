@@ -39,23 +39,15 @@ export async function registerRoutes(
 
   app.patch(api.tasks.updateStatus.path, async (req, res) => {
     const id = Number(req.params.id);
-    const { status } = req.body;
-    const task = await storage.getTask(id);
+    const input = api.tasks.updateStatus.input.safeParse(req.body);
+    if (!input.success || !Number.isInteger(id) || id < 1 || id > 2_147_483_647) {
+      return res.status(400).json({ message: "Invalid task ID or status" });
+    }
 
-    if (!task) {
+    const updatedTask = await storage.updateTaskStatus(id, input.data.status);
+    if (!updatedTask) {
       return res.status(404).json({ message: "Task not found" });
     }
-
-    // Workflow logic
-    // 1. Kid marks as done: 'assigned' -> 'pending_approval'
-    // 2. Parent marks as approved: 'pending_approval' -> 'completed' (AND add points)
-    
-    if (status === 'completed' && task.status === 'pending_approval') {
-      // Parent approving task -> Award points
-      await storage.updateUserPoints(task.assigneeId!, task.points);
-    }
-    
-    const updatedTask = await storage.updateTaskStatus(id, status);
     res.json(updatedTask);
   });
 
@@ -194,15 +186,11 @@ export async function registerRoutes(
       return res.status(404).json({ message: "User or reward not found" });
     }
 
-    if (user.points < reward.cost) {
+    const redemption = await storage.redeemReward(userId, reward);
+    if (!redemption) {
       return res.status(400).json({ message: "Insufficient points" });
     }
 
-    // Deduct points immediately per requirements
-    await storage.updateUserPoints(userId, -reward.cost);
-    
-    // Create redemption record
-    const redemption = await storage.createRedemption(userId, rewardId);
     res.status(201).json(redemption);
   });
 
@@ -230,19 +218,23 @@ export async function registerRoutes(
     res.json({ message: "PIN updated" });
   });
 
-  app.patch("/api/users/:id", async (req, res) => {
+  app.patch(api.auth.updateUser.path, async (req, res) => {
     const id = Number(req.params.id);
-    const { points, avatar } = req.body;
+    const input = api.auth.updateUser.input.safeParse(req.body);
+    if (!Number.isInteger(id) || id < 1 || id > 2_147_483_647) {
+      return res.status(400).json({ message: "Invalid user ID" });
+    }
+    if (!input.success) {
+      return res.status(400).json({ message: input.error.issues[0].message });
+    }
+
     const { db } = await import("./db");
     const { users } = await import("@shared/schema");
-    const { eq } = await import("drizzle-orm");
-    
+    const { and, eq } = await import("drizzle-orm");
+
     const [updatedUser] = await db.update(users)
-      .set({ 
-        ...(points !== undefined && { points }),
-        ...(avatar !== undefined && { avatar })
-      })
-      .where(eq(users.id, id))
+      .set(input.data)
+      .where(and(eq(users.id, id), eq(users.role, "child")))
       .returning();
       
     if (!updatedUser) return res.status(404).json({ message: "User not found" });

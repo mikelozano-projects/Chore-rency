@@ -68,8 +68,14 @@ export function useResetTasks() {
       if (!res.ok) throw new Error("Failed to reset");
       return res.json();
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [api.tasks.list.path] });
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: [api.tasks.list.path] }),
+        queryClient.invalidateQueries({ queryKey: [api.auth.users.path] }),
+      ]);
+    },
+    onError: () => {
+      toast({ title: "Could not reset tasks", variant: "destructive" });
     },
   });
 }

@@ -4,7 +4,7 @@ import {
   type User, type Task, type Reward, type Redemption,
   type InsertUser, type InsertTask, type InsertReward
 } from "@shared/schema";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, desc, gte, sql } from "drizzle-orm";
 
 export interface IStorage {
   // Users
@@ -12,14 +12,12 @@ export interface IStorage {
   getUserByUsername(username: string): Promise<User | undefined>;
   getUsers(): Promise<User[]>;
   createUser(user: InsertUser): Promise<User>;
-  updateUserPoints(id: number, pointsDelta: number): Promise<User>;
 
   // Tasks
   getTasks(userId?: number): Promise<Task[]>;
-  getTask(id: number): Promise<Task | undefined>;
   createTask(task: InsertTask): Promise<Task>;
-  updateTaskStatus(id: number, status: string): Promise<Task>;
-  resetTasks(): Promise<void>; // Helper to reset demo data
+  updateTaskStatus(id: number, status: Task["status"]): Promise<Task | undefined>;
+  resetTasks(): Promise<void>;
 
   // Rewards
   getRewards(): Promise<Reward[]>;
@@ -28,7 +26,7 @@ export interface IStorage {
 
   // Redemptions
   getRedemptions(): Promise<(Redemption & { user: User; reward: Reward })[]>;
-  createRedemption(userId: number, rewardId: number): Promise<Redemption>;
+  redeemReward(userId: number, reward: Reward): Promise<Redemption | undefined>;
   fulfillRedemption(id: number): Promise<Redemption>;
 }
 
@@ -52,19 +50,6 @@ export class DatabaseStorage implements IStorage {
     return newUser;
   }
 
-  async updateUserPoints(id: number, pointsDelta: number): Promise<User> {
-    // This is a simple implementation. In a real app, handle concurrency/transactions.
-    const user = await this.getUser(id);
-    if (!user) throw new Error("User not found");
-    
-    const newPoints = user.points + pointsDelta;
-    const [updatedUser] = await db.update(users)
-      .set({ points: newPoints })
-      .where(eq(users.id, id))
-      .returning();
-    return updatedUser;
-  }
-
   async getTasks(userId?: number): Promise<Task[]> {
     if (userId) {
       return await db.select().from(tasks).where(eq(tasks.assigneeId, userId));
@@ -72,28 +57,41 @@ export class DatabaseStorage implements IStorage {
     return await db.select().from(tasks);
   }
 
-  async getTask(id: number): Promise<Task | undefined> {
-    const [task] = await db.select().from(tasks).where(eq(tasks.id, id));
-    return task;
-  }
-
   async createTask(task: InsertTask): Promise<Task> {
     const [newTask] = await db.insert(tasks).values(task).returning();
     return newTask;
   }
 
-  async updateTaskStatus(id: number, status: "pending_approval" | "completed" | "assigned"): Promise<Task> {
-    const [updatedTask] = await db.update(tasks)
-      .set({ status })
-      .where(eq(tasks.id, id))
-      .returning();
-    return updatedTask;
+  async updateTaskStatus(id: number, status: Task["status"]): Promise<Task | undefined> {
+    return db.transaction(async (tx) => {
+      const [task] = await tx.select().from(tasks).where(eq(tasks.id, id)).for("update");
+      if (!task || task.status === status) return task;
+
+      const [updatedTask] = await tx.update(tasks)
+        .set({
+          status,
+          ...(status === "pending_approval" && { lastSubmittedAt: new Date() }),
+        })
+        .where(eq(tasks.id, id))
+        .returning();
+
+      if (status === "completed" && task.status === "pending_approval" && task.assigneeId !== null) {
+        await tx.update(users)
+          .set({ points: sql`${users.points} + ${task.points}` })
+          .where(eq(users.id, task.assigneeId));
+      }
+
+      return updatedTask;
+    });
   }
 
   async resetTasks(): Promise<void> {
-    // For demo purposes, reset all 'completed' tasks to 'assigned'
-    await db.update(tasks)
-      .set({ status: 'assigned' });
+    await db.transaction(async (tx) => {
+      await tx.update(tasks).set({ status: "assigned" });
+      await tx.update(users)
+        .set({ lastTaskResetAt: new Date() })
+        .where(eq(users.role, "child"));
+    });
   }
 
   async getRewards(): Promise<Reward[]> {
@@ -126,11 +124,19 @@ export class DatabaseStorage implements IStorage {
       }));
   }
 
-  async createRedemption(userId: number, rewardId: number): Promise<Redemption> {
-    const [redemption] = await db.insert(redemptions)
-      .values({ userId, rewardId })
-      .returning();
-    return redemption;
+  async redeemReward(userId: number, reward: Reward): Promise<Redemption | undefined> {
+    return db.transaction(async (tx) => {
+      const [user] = await tx.update(users)
+        .set({ points: sql`${users.points} - ${reward.cost}` })
+        .where(and(eq(users.id, userId), gte(users.points, reward.cost)))
+        .returning({ id: users.id });
+      if (!user) return undefined;
+
+      const [redemption] = await tx.insert(redemptions)
+        .values({ userId, rewardId: reward.id })
+        .returning();
+      return redemption;
+    });
   }
 
   async fulfillRedemption(id: number): Promise<Redemption> {

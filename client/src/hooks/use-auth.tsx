@@ -1,7 +1,8 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { useQuery, useMutation } from '@tanstack/react-query';
-import { api, type User } from '@shared/routes';
+import { api } from '@shared/routes';
+import type { User } from '@shared/schema';
 import { useToast } from '@/hooks/use-toast';
 
 // Simple global state store for the "Currently Selected User"

@@ -1,4 +1,4 @@
-import { type Reward } from "@shared/routes";
+import type { Reward } from "@shared/schema";
 import { cn } from "@/lib/utils";
 import { motion } from "framer-motion";
 import { Gift, Lock } from "lucide-react";

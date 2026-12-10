@@ -2,6 +2,7 @@ import { PageLayout } from "@/components/PageLayout";
 import { useAuthStore, useUsers } from "@/hooks/use-auth";
 import { useTasks, useUpdateTaskStatus, useResetTasks, useCreateTask, useUpdateTask, useDeleteTask } from "@/hooks/use-tasks";
 import { useRedemptions, useFulfillRedemption, useCreateReward, useUpdateReward, useDeleteReward, useRewards } from "@/hooks/use-rewards";
+import { LocalDateTime } from "@/components/LocalDateTime";
 import { TaskCard } from "@/components/TaskCard";
 import { cn } from "@/lib/utils";
 import { Loader2, CheckCircle2, RotateCcw, AlertCircle, Clock, Plus, Pencil, Trash2, ShoppingBag, Settings, User as UserIcon, Image as ImageIcon } from "lucide-react";
@@ -43,7 +44,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { insertTaskSchema, insertRewardSchema, type Task, type Reward, type User } from "@shared/schema";
 import * as z from "zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { api } from "@shared/routes";
+import { api, buildUrl } from "@shared/routes";
 import { useToast } from "@/hooks/use-toast";
 
 const taskFormSchema = insertTaskSchema.extend({
@@ -60,7 +61,7 @@ const pinFormSchema = z.object({
 });
 
 const userEditSchema = z.object({
-  points: z.coerce.number().min(0),
+  points: z.number().int().min(0).max(2_147_483_647),
   avatar: z.string().optional(),
 });
 
@@ -99,6 +100,8 @@ export default function ParentDashboard() {
     allTasks?.filter(t => t.status === "pending_approval") || [], 
     [allTasks]
   );
+
+  const completedTasks = allTasks?.filter(task => task.status === "completed") || [];
 
   const activeTasks = useMemo(() => 
     allTasks?.filter(t => t.status === "assigned") || [], 
@@ -142,6 +145,8 @@ export default function ParentDashboard() {
     defaultValues: { points: 0, avatar: "" },
   });
 
+  const { dirtyFields: userDirtyFields } = userForm.formState;
+
   const onImageUpload = async (e: React.ChangeEvent<HTMLInputElement>, userId: number) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -183,18 +188,24 @@ export default function ParentDashboard() {
   });
 
   const updateUserMutation = useMutation({
-    mutationFn: async ({ id, data }: { id: number, data: any }) => {
-      const res = await fetch(`/api/users/${id}`, {
-        method: "PATCH",
+    mutationFn: async ({ id, data }: { id: number; data: z.input<typeof api.auth.updateUser.input> }) => {
+      const res = await fetch(buildUrl(api.auth.updateUser.path, { id }), {
+        method: api.auth.updateUser.method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),
       });
-      if (!res.ok) throw new Error("Failed to update user");
+      if (!res.ok) {
+        const error = await res.json().catch(() => null);
+        throw new Error(error?.message || "Failed to update user");
+      }
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [api.auth.users.path] });
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: [api.auth.users.path] });
       toast({ title: "User Updated", description: "Changes saved successfully." });
       setIsUserEditOpen(false);
+    },
+    onError: (error: Error) => {
+      toast({ title: "Could not save changes", description: error.message, variant: "destructive" });
     },
   });
 
@@ -532,18 +543,22 @@ export default function ParentDashboard() {
                   ) : (
                     <div className="text-3xl w-12 h-12 flex items-center justify-center bg-slate-100 rounded-full">{user.avatar || "👤"}</div>
                   )}
-                  <Button 
-                    size="icon" 
-                    variant="ghost" 
-                    className="absolute -bottom-2 -right-2 h-6 w-6 rounded-full bg-white shadow-sm border opacity-0 group-hover:opacity-100 transition-opacity"
-                    onClick={() => handleEditUser(user)}
-                  >
-                    <Pencil className="h-3 w-3" />
-                  </Button>
                 </div>
               </CardHeader>
               <CardContent>
-                <div className="text-3xl font-bold text-slate-900">{user.points} pts</div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-3xl font-bold text-slate-900">{user.points} pts</div>
+                  <Button size="sm" variant="outline" onClick={() => handleEditUser(user)}
+                    aria-label={`Edit points for ${user.username}`}>
+                    <Pencil className="mr-2 h-3 w-3" />
+                    Edit points
+                  </Button>
+                </div>
+                {user.lastTaskResetAt && (
+                  <p className="mt-2 text-sm text-slate-500">
+                    Last task reset: <LocalDateTime value={user.lastTaskResetAt} />
+                  </p>
+                )}
                 <p className="text-xs text-muted-foreground mt-1">
                   {allTasks?.filter(t => t.assigneeId === user.id && t.status === "completed").length} tasks completed today
                 </p>
@@ -572,7 +587,20 @@ export default function ParentDashboard() {
               <p className="text-sm text-slate-500">Click to upload new photo</p>
             </div>
             <Form {...userForm}>
-              <form onSubmit={userForm.handleSubmit(data => updateUserMutation.mutate({ id: editingUser!.id, data }))} className="space-y-4">
+              <form onSubmit={userForm.handleSubmit(({ points, avatar }) => {
+                if (!editingUser) return;
+                if (!userDirtyFields.points && !userDirtyFields.avatar) {
+                  setIsUserEditOpen(false);
+                  return;
+                }
+                updateUserMutation.mutate({
+                  id: editingUser.id,
+                  data: {
+                    ...(userDirtyFields.points && { points }),
+                    ...(userDirtyFields.avatar && { avatar }),
+                  },
+                });
+              })} className="space-y-4">
                 <FormField
                   control={userForm.control}
                   name="points"
@@ -580,7 +608,16 @@ export default function ParentDashboard() {
                     <FormItem>
                       <FormLabel>Points Balance</FormLabel>
                       <FormControl>
-                        <Input type="number" {...field} />
+                        <Input
+                          {...field}
+                          type="number"
+                          min={0}
+                          max={2_147_483_647}
+                          step={1}
+                          required
+                          value={Number.isNaN(field.value) ? "" : field.value}
+                          onChange={event => field.onChange(event.currentTarget.valueAsNumber)}
+                        />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -658,6 +695,11 @@ export default function ParentDashboard() {
                       <p className="text-sm text-slate-500">
                         {task.points} pts • {task.category} • {kids.find(k => k.id === task.assigneeId)?.username}
                       </p>
+                      {task.lastSubmittedAt && (
+                        <p className="text-sm text-slate-500">
+                          Last marked done: <LocalDateTime value={task.lastSubmittedAt} />
+                        </p>
+                      )}
                     </div>
                     <div className="flex gap-2">
                       <Button size="icon" variant="ghost" onClick={() => handleEditTask(task)}>
@@ -670,6 +712,24 @@ export default function ParentDashboard() {
                   </Card>
                 ))}
               </div>
+              {completedTasks.length > 0 && (
+                <div className="space-y-4">
+                  <h2 className="text-xl font-bold text-slate-900">Completed Tasks</h2>
+                  {completedTasks.map(task => (
+                    <Card key={task.id} className="p-4 shadow-sm">
+                      <p className="font-bold text-slate-900">{task.title}</p>
+                      <p className="text-sm text-slate-500">
+                        {kids.find(kid => kid.id === task.assigneeId)?.username}
+                      </p>
+                      {task.lastSubmittedAt && (
+                        <p className="text-sm text-slate-500">
+                          Last marked done: <LocalDateTime value={task.lastSubmittedAt} />
+                        </p>
+                      )}
+                    </Card>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="space-y-6">

@@ -1,4 +1,5 @@
-import { type Task } from "@shared/routes";
+import type { Task } from "@shared/schema";
+import { LocalDateTime } from "@/components/LocalDateTime";
 import { cn } from "@/lib/utils";
 import { Check, Clock, Star, AlertCircle } from "lucide-react";
 import { motion } from "framer-motion";
@@ -126,6 +127,11 @@ export function TaskCard({ task, onStatusChange, variant = "kid", isPending, ass
                 <Clock className="w-3 h-3" />
                 <span>Requested by {assigneeName}</span>
               </div>
+            )}
+            {task.lastSubmittedAt && (
+              <p className="text-slate-500 text-sm mt-1">
+                Last marked done: <LocalDateTime value={task.lastSubmittedAt} />
+              </p>
             )}
             {task.description && (
               <p className="text-slate-500 text-sm mt-1">{task.description}</p>

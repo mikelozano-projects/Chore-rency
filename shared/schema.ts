@@ -10,6 +10,7 @@ export const users = pgTable("users", {
   password: text("password"), // '1234' for parents, null for kids
   role: text("role", { enum: ["parent", "child"] }).notNull(),
   points: integer("points").default(0).notNull(), // Wallet for kids
+  lastTaskResetAt: timestamp("last_task_reset_at", { withTimezone: true }),
   avatar: text("avatar"), // Optional emoji/color
 });
 
@@ -21,6 +22,7 @@ export const tasks = pgTable("tasks", {
   category: text("category", { enum: ["daily", "academic", "bonus"] }).notNull(),
   assigneeId: integer("assignee_id").references(() => users.id), // Which child is this for?
   status: text("status", { enum: ["assigned", "pending_approval", "completed"] }).default("assigned").notNull(),
+  lastSubmittedAt: timestamp("last_submitted_at", { withTimezone: true }),
   // 'assigned' -> child clicks done -> 'pending_approval' -> parent approves -> 'completed'
 });
 
@@ -43,7 +45,7 @@ export const redemptions = pgTable("redemptions", {
 // === SCHEMAS ===
 
 export const insertUserSchema = createInsertSchema(users).omit({ id: true });
-export const insertTaskSchema = createInsertSchema(tasks).omit({ id: true });
+export const insertTaskSchema = createInsertSchema(tasks).omit({ id: true, lastSubmittedAt: true });
 export const insertRewardSchema = createInsertSchema(rewards).omit({ id: true });
 export const insertRedemptionSchema = createInsertSchema(redemptions).omit({ id: true, createdAt: true });
 
