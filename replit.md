@@ -73,3 +73,10 @@ shared/              # Shared between client/server
 - `zod`: Schema validation (shared between client/server)
 - `zustand`: Client state management
 - `wouter`: Client routing
+## Family photos and parent passkeys
+
+The five travel JPEGs are served from `client/public/images`. Replace them at the existing paths to update the home background, parent background, or profile tiles.
+
+Run `npm run db:push` against the deployment database before starting this version. The update adds tables for passkeys, sessions, and short-lived WebAuthn challenges. Existing users, points, tasks, and timestamps stay in their original tables.
+
+Open the app on its HTTPS domain (or `http://localhost:5000` for development), unlock with the existing Parent PIN, and choose **Add a passkey**. On the next visit, choose **Unlock with passkey** on the parent tile. A passkey belongs to the hostname where it was registered. On a new hostname, sign in with the PIN and register again. On Render the app uses the HTTPS protocol supplied by Render's reverse proxy.

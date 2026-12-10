@@ -1,4 +1,4 @@
-import { pgTable, text, serial, integer, boolean, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, boolean, timestamp, bigint, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -13,6 +13,30 @@ export const users = pgTable("users", {
   lastTaskResetAt: timestamp("last_task_reset_at", { withTimezone: true }),
   avatar: text("avatar"), // Optional emoji/color
 });
+
+export const authSessions = pgTable("auth_sessions", {
+  tokenHash: text("token_hash").primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+}, table => [index("auth_sessions_expiry").on(table.expiresAt)]);
+
+export const passkeys = pgTable("passkeys", {
+  id: text("id").primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  rpId: text("rp_id").notNull(),
+  publicKey: text("public_key").notNull(),
+  counter: bigint("counter", { mode: "number" }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, table => [index("passkeys_user_rp").on(table.userId, table.rpId)]);
+
+export const passkeyChallenges = pgTable("passkey_challenges", {
+  tokenHash: text("token_hash").primaryKey(),
+  challenge: text("challenge").notNull(),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  purpose: text("purpose", { enum: ["register", "authenticate"] }).notNull(),
+  origin: text("origin").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+}, table => [index("passkey_challenges_expiry").on(table.expiresAt)]);
 
 export const tasks = pgTable("tasks", {
   id: serial("id").primaryKey(),
@@ -52,6 +76,7 @@ export const insertRedemptionSchema = createInsertSchema(redemptions).omit({ id:
 // === EXPLICIT TYPES ===
 
 export type User = typeof users.$inferSelect;
+export type PublicUser = Omit<User, "password">;
 export type Task = typeof tasks.$inferSelect;
 export type Reward = typeof rewards.$inferSelect;
 export type Redemption = typeof redemptions.$inferSelect;

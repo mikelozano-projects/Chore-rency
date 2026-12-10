@@ -3,37 +3,31 @@ import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { useAuthStore } from "@/hooks/use-auth";
+import { useSession } from "@/hooks/use-auth";
 import { useEffect } from "react";
+import { Loader2 } from "lucide-react";
 import Login from "@/pages/Login";
 import KidDashboard from "@/pages/KidDashboard";
 import ParentDashboard from "@/pages/ParentDashboard";
 import NotFound from "@/pages/not-found";
 
-// Protected Route Wrapper
-function ProtectedRoute({ 
-  component: Component, 
-  requiredRole 
-}: { 
-  component: React.ComponentType<any>; 
-  requiredRole?: "parent" | "child" 
+function ProtectedRoute({
+  component: Component,
+  requiredRole,
+}: {
+  component: React.ComponentType;
+  requiredRole: "parent" | "child";
 }) {
-  const { user } = useAuthStore();
-
-  // Redirect to login if not authenticated
-  if (!user) {
-    return <Redirect to="/" />;
+  const { data: user, isPending } = useSession();
+  if (isPending) {
+    return <div className="island-scene grid min-h-dvh place-items-center" role="status" aria-label="Checking session">
+      <Loader2 className="h-8 w-8 animate-spin text-primary" />
+    </div>;
   }
-
-  // Redirect if wrong role
-  if (requiredRole && user.role !== requiredRole) {
-    // If a kid tries to access parent dashboard, send them back to kid dashboard
-    if (user.role === "child") return <Redirect to="/dashboard/kid" />;
-    // If parent tries to access kid dashboard, that's actually fine for previewing, 
-    // but typically they go to parent dashboard.
-    if (user.role === "parent") return <Redirect to="/dashboard/parent" />;
+  if (!user) return <Redirect to="/" />;
+  if (user.role !== requiredRole) {
+    return <Redirect to={user.role === "parent" ? "/dashboard/parent" : "/dashboard/kid"} />;
   }
-
   return <Component />;
 }
 
@@ -58,9 +52,11 @@ function Router() {
 }
 
 function App() {
-  // Check hydration of auth store
-  const { user } = useAuthStore();
-  
+  useEffect(() => {
+    // Earlier versions cached full user records. Authentication now lives in a server session.
+    try { localStorage.removeItem("lozano-auth-storage"); } catch { /* Storage may be disabled. */ }
+  }, []);
+
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>

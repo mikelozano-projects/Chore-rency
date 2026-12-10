@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { insertUserSchema, insertTaskSchema, insertRewardSchema, users, tasks, rewards, redemptions } from './schema';
+import { insertUserSchema, insertTaskSchema, insertRewardSchema, type PublicUser, tasks, rewards, redemptions } from './schema';
 
 export const errorSchemas = {
   validation: z.object({
@@ -16,6 +16,14 @@ export const errorSchemas = {
 
 export const api = {
   auth: {
+    session: { path: '/api/auth/session' },
+    logout: { path: '/api/auth/logout' },
+    passkeys: {
+      registerOptions: '/api/auth/passkeys/register/options',
+      registerVerify: '/api/auth/passkeys/register/verify',
+      unlockOptions: '/api/auth/passkeys/unlock/options',
+      unlockVerify: '/api/auth/passkeys/unlock/verify',
+    },
     login: {
       method: 'POST' as const,
       path: '/api/login',
@@ -24,7 +32,7 @@ export const api = {
         password: z.string().optional(),
       }),
       responses: {
-        200: z.custom<typeof users.$inferSelect>(), // Returns the user object
+        200: z.custom<PublicUser>(), // Returns the user object
         401: errorSchemas.unauthorized,
       },
     },
@@ -42,7 +50,7 @@ export const api = {
       method: 'GET' as const,
       path: '/api/users', // To verify PIN or just list users for selection
       responses: {
-        200: z.array(z.custom<typeof users.$inferSelect>()),
+        200: z.array(z.custom<PublicUser>()),
       },
     }
   },
@@ -161,7 +169,7 @@ export const api = {
           id: z.number(),
           status: z.string(),
           createdAt: z.string().nullable(),
-          user: z.custom<typeof users.$inferSelect>(),
+          user: z.custom<PublicUser>(),
           reward: z.custom<typeof rewards.$inferSelect>(),
         })),
       },

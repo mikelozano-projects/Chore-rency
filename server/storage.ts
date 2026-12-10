@@ -16,7 +16,7 @@ export interface IStorage {
   // Tasks
   getTasks(userId?: number): Promise<Task[]>;
   createTask(task: InsertTask): Promise<Task>;
-  updateTaskStatus(id: number, status: Task["status"]): Promise<Task | undefined>;
+  updateTaskStatus(id: number, status: Task["status"], actor: User): Promise<Task | undefined>;
   resetTasks(): Promise<void>;
 
   // Rewards
@@ -62,10 +62,14 @@ export class DatabaseStorage implements IStorage {
     return newTask;
   }
 
-  async updateTaskStatus(id: number, status: Task["status"]): Promise<Task | undefined> {
+  async updateTaskStatus(id: number, status: Task["status"], actor: User): Promise<Task | undefined> {
     return db.transaction(async (tx) => {
       const [task] = await tx.select().from(tasks).where(eq(tasks.id, id)).for("update");
-      if (!task || task.status === status) return task;
+      if (!task) return undefined;
+      if (actor.role === "child" && (task.assigneeId !== actor.id || task.status === "completed")) {
+        return undefined;
+      }
+      if (task.status === status) return task;
 
       const [updatedTask] = await tx.update(tasks)
         .set({

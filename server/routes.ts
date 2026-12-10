@@ -3,36 +3,22 @@ import type { Server } from "http";
 import { storage } from "./storage";
 import { api } from "@shared/routes";
 import { z } from "zod";
+import { publicUser, registerAuth, requireParent } from "./auth";
+import { registerPasskeyRoutes } from "./passkeys";
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
 
-  // Auth/Users
-  app.post(api.auth.login.path, async (req, res) => {
-    const { username, password } = req.body;
-    const user = await storage.getUserByUsername(username);
-
-    if (!user) {
-      return res.status(401).json({ message: "Invalid user" });
-    }
-
-    if (user.role === 'parent' && user.password !== password) {
-      return res.status(401).json({ message: "Invalid PIN" });
-    }
-
-    res.json(user);
-  });
-
-  app.get(api.auth.users.path, async (req, res) => {
-    const users = await storage.getUsers();
-    res.json(users);
-  });
+  registerAuth(app);
+  registerPasskeyRoutes(app);
 
   // Tasks
   app.get(api.tasks.list.path, async (req, res) => {
-    const userId = req.query.userId ? Number(req.query.userId) : undefined;
+    if (!req.authUser) return res.status(401).json({ message: "Select your profile first." });
+    const userId = req.authUser.role === "child" ? req.authUser.id :
+      req.query.userId ? Number(req.query.userId) : undefined;
     const tasks = await storage.getTasks(userId);
     res.json(tasks);
   });
@@ -44,14 +30,18 @@ export async function registerRoutes(
       return res.status(400).json({ message: "Invalid task ID or status" });
     }
 
-    const updatedTask = await storage.updateTaskStatus(id, input.data.status);
+    const actor = req.authUser;
+    if (!actor || (actor.role !== "parent" && input.data.status === "completed")) {
+      return res.status(403).json({ message: "You cannot change this task status." });
+    }
+    const updatedTask = await storage.updateTaskStatus(id, input.data.status, actor);
     if (!updatedTask) {
       return res.status(404).json({ message: "Task not found" });
     }
     res.json(updatedTask);
   });
 
-  app.post(api.tasks.create.path, async (req, res) => {
+  app.post(api.tasks.create.path, requireParent, async (req, res) => {
     try {
       const input = api.tasks.create.input.parse(req.body);
       const task = await storage.createTask(input);
@@ -67,7 +57,7 @@ export async function registerRoutes(
     }
   });
 
-  app.put(api.tasks.update.path, async (req, res) => {
+  app.put(api.tasks.update.path, requireParent, async (req, res) => {
     const id = Number(req.params.id);
     try {
       const input = api.tasks.update.input.parse(req.body);
@@ -96,7 +86,7 @@ export async function registerRoutes(
     }
   });
 
-  app.delete(api.tasks.delete.path, async (req, res) => {
+  app.delete(api.tasks.delete.path, requireParent, async (req, res) => {
     const id = Number(req.params.id);
     const { db } = await import("./db");
     const { tasks } = await import("@shared/schema");
@@ -109,7 +99,7 @@ export async function registerRoutes(
     res.status(204).end();
   });
   
-  app.post(api.tasks.reset.path, async (req, res) => {
+  app.post(api.tasks.reset.path, requireParent, async (req, res) => {
     await storage.resetTasks();
     res.json({ message: "Tasks reset" });
   });
@@ -120,7 +110,7 @@ export async function registerRoutes(
     res.json(rewards);
   });
 
-  app.post(api.rewards.create.path, async (req, res) => {
+  app.post(api.rewards.create.path, requireParent, async (req, res) => {
     try {
       const input = api.rewards.create.input.parse(req.body);
       const reward = await storage.createReward(input);
@@ -136,7 +126,7 @@ export async function registerRoutes(
     }
   });
 
-  app.put(api.rewards.update.path, async (req, res) => {
+  app.put(api.rewards.update.path, requireParent, async (req, res) => {
     const id = Number(req.params.id);
     try {
       const input = api.rewards.update.input.parse(req.body);
@@ -164,7 +154,7 @@ export async function registerRoutes(
     }
   });
 
-  app.delete(api.rewards.delete.path, async (req, res) => {
+  app.delete(api.rewards.delete.path, requireParent, async (req, res) => {
     const id = Number(req.params.id);
     const { db } = await import("./db");
     const { rewards } = await import("@shared/schema");
@@ -179,6 +169,9 @@ export async function registerRoutes(
 
   app.post(api.rewards.redeem.path, async (req, res) => {
     const { userId, rewardId } = req.body;
+    if (req.authUser?.id !== userId || req.authUser?.role !== "child") {
+      return res.status(403).json({ message: "Select your child profile first." });
+    }
     const user = await storage.getUser(userId);
     const reward = await storage.getReward(rewardId);
 
@@ -194,31 +187,31 @@ export async function registerRoutes(
     res.status(201).json(redemption);
   });
 
-  app.get(api.redemptions.list.path, async (req, res) => {
+  app.get(api.redemptions.list.path, requireParent, async (req, res) => {
     const redemptions = await storage.getRedemptions();
-    res.json(redemptions);
+    res.json(redemptions.map(entry => ({ ...entry, user: publicUser(entry.user) })));
   });
 
-  app.patch(api.redemptions.fulfill.path, async (req, res) => {
+  app.patch(api.redemptions.fulfill.path, requireParent, async (req, res) => {
     const id = Number(req.params.id);
     const redemption = await storage.fulfillRedemption(id);
     res.json(redemption);
   });
 
   // Settings & User Updates
-  app.post("/api/settings/pin", async (req, res) => {
+  app.post("/api/settings/pin", requireParent, async (req, res) => {
     const { newPin } = req.body;
-    if (!newPin || newPin.length !== 4) {
+    if (typeof newPin !== "string" || !/^\d{4}$/.test(newPin)) {
       return res.status(400).json({ message: "PIN must be 4 digits" });
     }
     const { db } = await import("./db");
     const { users } = await import("@shared/schema");
     const { eq } = await import("drizzle-orm");
-    await db.update(users).set({ password: newPin }).where(eq(users.role, "parent"));
+    await db.update(users).set({ password: newPin }).where(eq(users.id, req.authUser!.id));
     res.json({ message: "PIN updated" });
   });
 
-  app.patch(api.auth.updateUser.path, async (req, res) => {
+  app.patch(api.auth.updateUser.path, requireParent, async (req, res) => {
     const id = Number(req.params.id);
     const input = api.auth.updateUser.input.safeParse(req.body);
     if (!Number.isInteger(id) || id < 1 || id > 2_147_483_647) {
@@ -238,7 +231,7 @@ export async function registerRoutes(
       .returning();
       
     if (!updatedUser) return res.status(404).json({ message: "User not found" });
-    res.json(updatedUser);
+    res.json(publicUser(updatedUser));
   });
 
   // Seed Data

@@ -1,76 +1,90 @@
-import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
-import { useQuery, useMutation } from '@tanstack/react-query';
-import { api } from '@shared/routes';
-import type { User } from '@shared/schema';
-import { useToast } from '@/hooks/use-toast';
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { api } from "@shared/routes";
+import type { PublicUser } from "@shared/schema";
+import { queryClient } from "@/lib/queryClient";
 
-// Simple global state store for the "Currently Selected User"
-// In a real auth system, this would be handled by HTTP-only cookies and /api/me
-interface AuthState {
-  user: User | null;
-  setUser: (user: User | null) => void;
-  logout: () => void;
+const sessionKey = [api.auth.session.path];
+
+export async function authRequest<T>(path: string, body?: unknown): Promise<T> {
+  const res = await fetch(path, body === undefined ? undefined : {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const error = await res.json().catch(() => null);
+    throw new Error(error?.message || "Could not connect to Chore-rency. Try again.");
+  }
+  return res.status === 204 ? undefined as T : res.json();
 }
 
-export const useAuthStore = create<AuthState>()(
-  persist(
-    (set) => ({
-      user: null,
-      setUser: (user) => set({ user }),
-      logout: () => set({ user: null }),
-    }),
-    {
-      name: 'lozano-auth-storage',
-    }
-  )
-);
+async function setSession(user: PublicUser | null) {
+  await queryClient.cancelQueries();
+  queryClient.removeQueries({ predicate: query => query.queryKey[0] !== api.auth.session.path &&
+    query.queryKey[0] !== api.auth.users.path });
+  queryClient.setQueryData(sessionKey, user);
+}
 
-// Hook to fetch users list for the login screen
+export function useSession() {
+  return useQuery({
+    queryKey: sessionKey,
+    queryFn: ({ signal }) => fetch(api.auth.session.path, { signal }).then(async res => {
+      if (!res.ok) throw new Error("Could not check your session.");
+      return res.json() as Promise<PublicUser | null>;
+    }),
+    staleTime: 0,
+  });
+}
+
 export function useUsers() {
   return useQuery({
     queryKey: [api.auth.users.path],
-    queryFn: async () => {
-      const res = await fetch(api.auth.users.path);
-      if (!res.ok) throw new Error("Failed to fetch users");
-      return api.auth.users.responses[200].parse(await res.json());
+    queryFn: () => authRequest<PublicUser[]>(api.auth.users.path),
+  });
+}
+
+export function useLogin() {
+  return useMutation({
+    mutationFn: (input: { username: string; password?: string }) =>
+      authRequest<PublicUser>(api.auth.login.path, input),
+    onSuccess: setSession,
+  });
+}
+
+export function useLogout() {
+  return useMutation({
+    mutationFn: () => authRequest<void>(api.auth.logout.path, {}),
+    onSuccess: () => setSession(null),
+  });
+}
+
+export function usePasskeyUnlock() {
+  return useMutation({
+    mutationFn: async (username: string) => {
+      const { startAuthentication } = await import("@simplewebauthn/browser");
+      const optionsJSON = await authRequest<Parameters<typeof startAuthentication>[0]["optionsJSON"]>(
+        api.auth.passkeys.unlockOptions, { username },
+      );
+      const credential = await startAuthentication({ optionsJSON });
+      return authRequest<PublicUser>(api.auth.passkeys.unlockVerify, credential);
+    },
+    onSuccess: setSession,
+  });
+}
+
+export function usePasskeyRegistration() {
+  return useMutation({
+    mutationFn: async () => {
+      const { startRegistration } = await import("@simplewebauthn/browser");
+      const optionsJSON = await authRequest<Parameters<typeof startRegistration>[0]["optionsJSON"]>(
+        api.auth.passkeys.registerOptions, {},
+      );
+      const credential = await startRegistration({ optionsJSON });
+      return authRequest<{ registered: boolean }>(api.auth.passkeys.registerVerify, credential);
     },
   });
 }
 
-// Hook to perform login
-export function useLogin() {
-  const { setUser } = useAuthStore();
-  const { toast } = useToast();
-
-  return useMutation({
-    mutationFn: async ({ username, password }: { username: string; password?: string }) => {
-      const res = await fetch(api.auth.login.path, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, password }),
-      });
-      
-      if (!res.ok) {
-        if (res.status === 401) throw new Error("Incorrect password");
-        throw new Error("Login failed");
-      }
-      
-      return api.auth.login.responses[200].parse(await res.json());
-    },
-    onSuccess: (user) => {
-      setUser(user);
-      toast({
-        title: `Welcome back, ${user.username}!`,
-        description: "Let's get things done today.",
-      });
-    },
-    onError: (error) => {
-      toast({
-        title: "Login Failed",
-        description: error.message,
-        variant: "destructive",
-      });
-    },
-  });
+export function supportsPasskeys() {
+  return window.isSecureContext && typeof window.PublicKeyCredential !== "undefined";
 }

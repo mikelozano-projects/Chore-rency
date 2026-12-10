@@ -1,4 +1,4 @@
-import { useAuthStore } from "@/hooks/use-auth";
+import { useSession } from "@/hooks/use-auth";
 import { useTasks, useUpdateTaskStatus } from "@/hooks/use-tasks";
 import { useRewards, useRedeemReward } from "@/hooks/use-rewards";
 import { useUsers } from "@/hooks/use-auth";
@@ -12,7 +12,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Loader2, Star, Trophy, ListTodo } from "lucide-react";
 
 export default function KidDashboard() {
-  const { user } = useAuthStore();
+  const { data: user } = useSession();
   
   // We need to fetch the fresh user data to get updated points
   // The auth store might be stale.
@@ -38,7 +38,7 @@ export default function KidDashboard() {
 
   if (isLoadingTasks || isLoadingRewards) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#f0f9ff]">
+      <div className="min-h-screen flex items-center justify-center island-scene">
         <Loader2 className="w-12 h-12 animate-spin text-[hsl(var(--kid-blue))]" />
       </div>
     );
@@ -48,14 +48,14 @@ export default function KidDashboard() {
     <PageLayout variant="kid">
       {/* Hero / Balance Section */}
       <section className="mb-10 text-center relative">
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[300px] bg-gradient-to-r from-blue-200 to-purple-200 blur-3xl opacity-30 rounded-full pointer-events-none" />
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[300px] bg-gradient-to-r from-amber-200 to-teal-200 blur-3xl opacity-30 rounded-full pointer-events-none" />
         
         <h1 className="text-4xl md:text-5xl font-kid font-bold text-slate-800 mb-2">
           Hi, {currentUser?.username}! 👋
         </h1>
         <p className="text-slate-500 text-lg mb-8">Ready to earn some stars?</p>
         
-        <div className="inline-flex flex-col items-center justify-center p-8 bg-white rounded-3xl shadow-xl shadow-blue-500/10 border border-blue-100 min-w-[280px]">
+        <div className="inline-flex flex-col items-center justify-center p-8 island-glass rounded-3xl min-w-[280px]">
           <span className="text-slate-400 text-sm font-bold uppercase tracking-widest mb-2">Your Wallet</span>
           <div className="flex items-center gap-4">
             <div className="w-16 h-16 rounded-2xl bg-slate-50 shadow-inner flex items-center justify-center border border-slate-100 overflow-hidden">

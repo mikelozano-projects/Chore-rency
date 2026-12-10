@@ -4,41 +4,39 @@
 @tailwind components;
 @tailwind utilities;
 
+/* The island palette stays readable over both photographs and the gradient fallback. */
 :root {
-  /* Parent/Admin Theme (Clean, Professional) */
   --font-sans: 'DM Sans', sans-serif;
   --font-kid: 'Fredoka', sans-serif;
-
-  --background: 210 20% 98%;
-  --foreground: 222 47% 11%;
-  
-  --primary: 221 83% 53%;
-  --primary-foreground: 210 40% 98%;
-  
-  --secondary: 210 40% 96%;
-  --secondary-foreground: 222 47% 11%;
-  
-  --muted: 210 40% 96%;
-  --muted-foreground: 215 16% 47%;
-  
-  --accent: 262 83% 58%;
-  --accent-foreground: 210 40% 98%;
-  
-  --destructive: 0 84% 60%;
-  --destructive-foreground: 210 40% 98%;
-  
-  --border: 214 32% 91%;
-  --input: 214 32% 91%;
-  --ring: 221 83% 53%;
-  
-  --radius: 0.75rem;
-
-  /* Kid Theme Colors - Bright & Fun */
-  --kid-blue: 199 89% 48%;
-  --kid-green: 142 76% 36%;
-  --kid-orange: 24 95% 53%;
-  --kid-yellow: 48 96% 53%;
-  --kid-purple: 262 83% 58%;
+  --background: 43 68% 97%;
+  --foreground: 176 46% 14%;
+  --primary: 174 74% 25%;
+  --primary-foreground: 45 100% 98%;
+  --secondary: 44 48% 92%;
+  --secondary-foreground: 176 45% 19%;
+  --muted: 44 36% 92%;
+  --muted-foreground: 173 20% 32%;
+  --accent: 13 75% 91%;
+  --accent-foreground: 13 58% 27%;
+  --destructive: 354 68% 42%;
+  --border: 40 27% 83%;
+  --input: 40 27% 80%;
+  --ring: 173 76% 31%;
+  --radius: 1rem;
+  --card: 40 100% 97%;
+  --card-foreground: var(--foreground);
+  --card-border: var(--border);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --popover-border: var(--border);
+  --kid-blue: 175 77% 28%;
+  --kid-green: 151 56% 29%;
+  --kid-orange: 12 63% 40%;
+  --kid-yellow: 42 84% 55%;
+  --kid-purple: 334 47% 39%;
+  --island-ink: #133c39;
+  --island-coral: #ad4536;
+  --island-sand: #fffaf0;
 }
 
 @layer base {
@@ -80,4 +78,188 @@
 }
 ::-webkit-scrollbar-thumb:hover {
   @apply bg-muted-foreground/40;
+}
+
+.island-scene {
+  color: var(--island-ink);
+  background-color: #f5f1df;
+  background-image: radial-gradient(ellipse at 85% 8%, #bde5d9, transparent 54%),
+    linear-gradient(145deg, #fff7e2, #e5f3ec 70%, #d0ebe3);
+  background-size: cover;
+  background-position: center;
+}
+
+.island-home {
+  background-image: linear-gradient(180deg, rgb(252 246 232 / .88), rgb(240 247 230 / .65) 48%, rgb(228 240 224 / .83)),
+    url('/images/main-bg.jpg'), linear-gradient(145deg, #fcf0d6, #a8d9cd);
+  background-position: center;
+}
+
+.island-parent {
+  background: none;
+  position: relative;
+  isolation: isolate;
+}
+
+.island-parent::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(180deg, rgb(252 246 232 / .76), rgb(233 246 234 / .8)),
+    url('/images/parent-bg.jpg') center / cover no-repeat, linear-gradient(155deg, #fff4da, #acd8ce);
+}
+
+.island-glass, .island-dashboard .shadcn-card, .island-dashboard .task-surface {
+  background: rgb(255 250 240 / .94);
+  border: 1px solid rgb(255 255 255 / .78);
+  box-shadow: 0 10px 32px rgb(21 62 56 / .09);
+  backdrop-filter: blur(14px);
+}
+
+
+.island-heading {
+  color: var(--island-ink);
+  font-family: var(--font-kid);
+  font-weight: 600;
+  letter-spacing: -.045em;
+  line-height: 1.04;
+}
+
+.island-home-nav, .island-nav {
+  background: rgb(255 250 240 / .89);
+  border-bottom: 1px solid rgb(255 255 255 / .75);
+  backdrop-filter: blur(16px);
+}
+
+.island-home-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 4.25rem;
+  padding-inline: max(1rem, calc((100vw - 72rem) / 2));
+  gap: .75rem;
+}
+
+.island-mark {
+  display: inline-grid;
+  place-items: center;
+  height: 2.35rem;
+  width: 2.35rem;
+  flex: none;
+  color: #fff4d9;
+  background: #176b60;
+  border-radius: .8rem;
+}
+
+.island-home-family, .island-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  padding: .55rem .75rem;
+  border: 1px solid #d1e1d5;
+  border-radius: 999px;
+  color: #225750;
+  background: #edf5ed;
+  font-size: .79rem;
+  font-weight: 700;
+}
+
+.island-switch:hover { background: #dbece0; }
+
+.island-home-main {
+  width: min(100% - 2rem, 64rem);
+  margin-inline: auto;
+  padding-block: clamp(2.5rem, 8vh, 5rem) 3rem;
+}
+
+.island-home-intro {
+  text-align: center;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto clamp(1.5rem, 5vh, 2.75rem);
+  padding: .85rem 1.15rem 1rem;
+  border-radius: 1.75rem;
+  background: rgb(255 250 240 / .67);
+  backdrop-filter: blur(9px);
+}
+
+.island-home-intro h1 { font-size: clamp(2.85rem, 8vw, 5.85rem); }
+.island-home-intro h1 span { color: var(--island-coral); }
+.island-home-intro p { margin-top: .65rem; color: #244b45; font-size: clamp(.9rem, 2vw, 1.11rem); }
+
+.family-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(.65rem, 2.25vw, 1.5rem);
+}
+
+.family-tile {
+  overflow: hidden;
+  isolation: isolate;
+  text-align: left;
+  border: 1px solid rgb(255 255 255 / .85);
+  border-radius: clamp(1rem, 3vw, 1.6rem);
+  background: rgb(255 250 240 / .96);
+  box-shadow: 0 12px 30px rgb(19 60 57 / .19);
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+
+.family-tile:not(:disabled):hover, .family-tile:focus-visible {
+  transform: translateY(-4px);
+  box-shadow: 0 0 0 3px #278777, 0 16px 34px rgb(19 60 57 / .23);
+}
+
+.family-tile:not(:disabled):active { transform: translateY(0) scale(.98); }
+.family-tile:disabled { opacity: .77; }
+
+.family-tile-photo {
+  display: grid;
+  place-items: center;
+  position: relative;
+  aspect-ratio: 4 / 4.2;
+  overflow: hidden;
+  background: linear-gradient(135deg, #dfede0, #88c5b7);
+}
+
+.family-tile-photo img { width: 100%; height: 100%; position: absolute; object-fit: cover; object-position: center 57%; }
+.family-tile[data-profile="parents"] img { object-position: center 74%; }
+.family-tile[data-profile="max"] img { object-position: center 58%; }
+.family-tile[data-profile="mason"] img { object-position: center 55%; }
+.family-tile-avatar { font-size: clamp(2rem, 8vw, 4rem); }
+
+.family-tile-lock {
+  position: absolute;
+  inset: .65rem auto auto .65rem;
+  display: inline-flex;
+  gap: .3rem;
+  align-items: center;
+  border-radius: 999px;
+  padding: .3rem .55rem;
+  background: #fffaf0;
+  color: #244b45;
+  font-size: .72rem;
+  font-weight: 700;
+}
+
+.family-tile-label { padding: .9rem 1rem; display: flex; align-items: center; justify-content: space-between; gap: .3rem; }
+.family-tile-name { display: block; font-family: var(--font-kid); font-size: clamp(1.2rem, 3vw, 1.85rem); line-height: 1.08; font-weight: 600; }
+.family-tile-detail { display: block; color: #42605a; font-size: .79rem; margin-top: .22rem; }
+.family-tile-arrow { display: grid; place-items: center; flex: none; border-radius: 50%; width: 2rem; height: 2rem; background: #e1eee2; color: #205e52; }
+
+.island-dialog { border-color: #ecdfc9; border-radius: 1.25rem; background: var(--island-sand); }
+
+@media (max-width: 580px) {
+  .family-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .family-tile[data-profile="parents"] { grid-column: 1 / -1; }
+  .family-tile[data-profile="parents"] .family-tile-photo { aspect-ratio: 2.4; }
+  .family-tile[data-profile="parents"] img { object-position: center 59%; }
+  .family-tile:not([data-profile="parents"]) .family-tile-photo { aspect-ratio: 1.18; }
+  .family-tile-label { padding: .65rem .7rem; }
+  .family-tile-arrow { width: 1.65rem; height: 1.65rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .family-tile { transition: none; }
+  .family-tile:not(:disabled):hover, .family-tile:focus-visible { transform: none; }
 }
