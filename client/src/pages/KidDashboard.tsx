@@ -3,6 +3,7 @@ import { useTasks, useUpdateTaskStatus } from "@/hooks/use-tasks";
 import { useRewards, useRedeemReward } from "@/hooks/use-rewards";
 import { useUsers } from "@/hooks/use-auth";
 import { PageLayout } from "@/components/PageLayout";
+import { LocalDateTime } from "@/components/LocalDateTime";
 import { TaskCard } from "@/components/TaskCard";
 import { RewardCard } from "@/components/RewardCard";
 import { useState, useMemo } from "react";
@@ -95,6 +96,11 @@ export default function KidDashboard() {
         </div>
 
         <TabsContent value="tasks" className="space-y-6 focus-visible:outline-none">
+          {currentUser?.lastTaskResetAt && (
+            <p className="text-center text-sm text-slate-500">
+              Last task reset: <LocalDateTime value={currentUser.lastTaskResetAt} />
+            </p>
+          )}
           <div className="grid gap-6 md:grid-cols-2">
             <AnimatePresence mode="popLayout">
               {sortedTasks.map((task) => (

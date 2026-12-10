@@ -28,6 +28,16 @@ export const api = {
         401: errorSchemas.unauthorized,
       },
     },
+    updateUser: {
+      method: 'PATCH' as const,
+      path: '/api/users/:id',
+      input: z.object({
+        points: z.number().int().min(0).max(2_147_483_647).optional(),
+        avatar: z.string().nullable().optional(),
+      }).refine(({ points, avatar }) => points !== undefined || avatar !== undefined, {
+        message: 'Provide a points balance or avatar',
+      }),
+    },
     users: {
       method: 'GET' as const,
       path: '/api/users', // To verify PIN or just list users for selection
